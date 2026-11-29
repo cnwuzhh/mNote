@@ -136,6 +136,19 @@ ThemeData mnoteTheme(
       elevation: 0,
       scrolledUnderElevation: 0,
     ),
+    // Dialogs, sheets and menus on paper, without Material 3's colour tint.
+    dialogTheme: DialogThemeData(
+      backgroundColor: p.paper,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: p.paper,
+      surfaceTintColor: Colors.transparent,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: p.paper,
+      surfaceTintColor: Colors.transparent,
+    ),
   );
 }
 
