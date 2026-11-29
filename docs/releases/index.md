@@ -17,3 +17,4 @@
 | mnote-20261127-1443-babef43f-debug | 2026-11-27 14:44 | debug | babef43f | [修复：Nextcloud 登录时「请授权」对话框出现了，但登录页没有打开](mnote-20261127-1443-babef43f-debug.md) |
 | mnote-20261127-1706-0b5b68e6-debug | 2026-11-27 17:07 | debug | 0b5b68e6 | [学习集纳入 Nextcloud 同步；修复远端目录已存在时同步报 405；数据文…](mnote-20261127-1706-0b5b68e6-debug.md) |
 | mnote-20261128-1109-9103b1e5-debug | 2026-11-28 11:10 | debug | 9103b1e5 | [可以删除学习集里导入的单个 PDF](mnote-20261128-1109-9103b1e5-debug.md) |
+| mnote-20261129-0940-f1e812ff-debug | 2026-11-29 09:42 | debug | f1e812ff | [AI 服务管理页：在 App 里添加 / 编辑 / 删除服务，导入时合并或替换，…](mnote-20261129-0940-f1e812ff-debug.md) |
