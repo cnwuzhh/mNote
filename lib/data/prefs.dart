@@ -85,6 +85,19 @@ class Stows {
     codec: const Base64StowCodec(),
     volatile: !_isOnMainIsolate,
   );
+
+  /// mNote: 设置 → 网络代理 (index of ProxyMode) and the manual proxy.
+  final mnoteProxyMode = PlainStow(
+    'mnoteProxyMode',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+  final mnoteProxyManual = PlainStow(
+    'mnoteProxyManual',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   final syncInBackground = PlainStow(
     'syncInBackground',
     true,

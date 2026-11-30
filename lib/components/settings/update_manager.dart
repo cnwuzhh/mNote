@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:background_downloader/background_downloader.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
@@ -11,6 +12,7 @@ import 'package:saber/components/settings/update_dialog.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/saber_version.dart';
 import 'package:saber/data/version.dart' as version;
+import 'package:saber/mnote/net/net.dart';
 
 abstract class UpdateManager {
   static final log = Logger('UpdateManager');
@@ -87,7 +89,7 @@ abstract class UpdateManager {
     // download the latest version.dart
     final http.Response response;
     try {
-      response = await http.get(versionUrl);
+      response = await _netGet(versionUrl);
     } catch (e) {
       throw SocketException('Failed to download version.dart, ${e.toString()}');
     }
@@ -143,7 +145,7 @@ abstract class UpdateManager {
     if (apiResponse == null) {
       final http.Response response;
       try {
-        response = await http.get(apiUrl);
+        response = await _netGet(apiUrl);
       } catch (e) {
         throw const SocketException('Failed to fetch latest release');
       }
@@ -217,7 +219,7 @@ abstract class UpdateManager {
 
     final http.Response response;
     try {
-      response = await http.get(Uri.parse(url));
+      response = await _netGet(Uri.parse(url));
     } catch (e, st) {
       log.severe('Failed to download changelog: $e', e, st);
       return null;
@@ -238,4 +240,14 @@ enum UpdateStatus {
 
   /// An update is available and the user should be notified
   updateRecommended,
+}
+
+/// GET through mNote's proxy settings (设置 → 网络代理).
+Future<http.Response> _netGet(Uri url) async {
+  final client = IOClient(await Net.clientFor(url));
+  try {
+    return await client.get(url);
+  } finally {
+    client.close();
+  }
 }

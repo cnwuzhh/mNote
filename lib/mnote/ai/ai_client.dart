@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'package:saber/mnote/ai/ai_config.dart';
+import 'package:saber/mnote/net/net.dart';
 
 class AiException implements Exception {
   new(this.message);
@@ -39,8 +40,7 @@ class AiResult {
 
 /// Creates HTTP clients; tests use a real client inside flutter_test.
 @visibleForTesting
-HttpClient Function() aiHttpClientFactory = () =>
-    HttpClient()..findProxy = HttpClient.findProxyFromEnvironment;
+HttpClient Function() aiHttpClientFactory = Net.client;
 
 /// OpenAI-compatible chat completions with streaming (SSE).
 class AiClient {
@@ -54,19 +54,23 @@ class AiClient {
     Map<String, dynamic> extraBody = const {},
     AiCancelToken? cancel,
   }) async* {
+    final uri = Uri.parse('${p.baseUrl}/chat/completions');
+    await Net.ready(uri); // the system proxy / PAC answer for this site
     final http = aiHttpClientFactory();
     http.connectionTimeout = const Duration(seconds: 15);
-    final uri = Uri.parse('${p.baseUrl}/chat/completions');
     try {
       final HttpClientRequest req;
       try {
         req = await http.postUrl(uri);
       } on SocketException catch (e) {
         throw AiException(
-          '无法连接 ${uri.host}：${e.osError?.message ?? e.message}',
+          Net.withHint(
+            '无法连接 ${uri.host}：${e.osError?.message ?? e.message}',
+            e,
+          ),
         );
-      } on TimeoutException {
-        throw AiException('连接 ${uri.host} 超时');
+      } on TimeoutException catch (e) {
+        throw AiException(Net.withHint('连接 ${uri.host} 超时', e));
       }
       cancel?._listeners.add(req.abort);
       req.headers
@@ -92,7 +96,7 @@ class AiClient {
         throw AiException('${p.name} 响应超时');
       } on SocketException catch (e) {
         if (cancel?.isCancelled ?? false) throw AiCancelled();
-        throw AiException('连接中断：${e.message}');
+        throw AiException(Net.withHint('连接中断：${e.message}', e));
       } on HttpException catch (e) {
         if (cancel?.isCancelled ?? false) throw AiCancelled();
         throw AiException('请求失败：${e.message}');

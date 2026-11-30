@@ -10,6 +10,7 @@ import 'package:nextcloud/core.dart';
 import 'package:nextcloud/nextcloud.dart';
 import 'package:saber/data/nextcloud/nc_http_overrides.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
+import 'package:saber/mnote/net/net.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class SaberLoginFlow {
@@ -89,6 +90,8 @@ class SaberLoginFlow {
   }
 
   Future<void> _run() async {
+    // Know the system proxy / PAC answer for the server before connecting.
+    await Net.ready(serverUrl);
     _catchHttpError(() async {
       final client = NextcloudClient(
         serverUrl,
@@ -123,14 +126,14 @@ class SaberLoginFlow {
       return await fn();
     } on http.ClientException catch (error, stackTrace) {
       log.severe('Error while polling the login flow.', error, stackTrace);
-      problem.value = 'server:$error';
+      problem.value = 'server:${Net.withHint('$error', error)}';
       if (!completer.isCompleted) completer.completeError(error, stackTrace);
       return null;
     } catch (error, stackTrace) {
       // Not a Nextcloud server, wrong path, certificate problems, …: report
       // it instead of leaving the dialog waiting forever.
       log.severe('Login flow failed.', error, stackTrace);
-      problem.value = 'server:$error';
+      problem.value = 'server:${Net.withHint('$error', error)}';
       if (!completer.isCompleted) completer.completeError(error, stackTrace);
       return null;
     }

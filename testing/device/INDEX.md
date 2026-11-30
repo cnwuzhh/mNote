@@ -95,6 +95,8 @@
 | TC-AI-04 | 管理 AI 服务：添加、编辑、设默认、删除 | P1 |  | cases/TC-70-reading.md | AI 服务管理页 |
 | TC-AI-05 | 导入配置：合并 / 替换 | P1 |  | cases/TC-70-reading.md | AI 服务管理页 |
 | TC-AI-06 | 从 Nextcloud 导入配置 | P1 |  | cases/TC-70-reading.md | AI 服务管理页 |
+| TC-WIN-06 | 公司网络（系统代理 / PAC）下能联网 | P0 |  ✓ | cases/TC-80-windows.md | BUG-WIN-HTTP-01 |
+| TC-NET-01 | 网络代理设置（平板） | P1 |  | cases/TC-10-install-brand-login.md | 网络代理 |
 
 TC-WIN-* 在 Windows 电脑上执行，安装包在 `/home/johnson/mnote-builds/windows/LATEST/`（不在平板编译目录里，见 cases/TC-80-windows.md）。TC-40 的用例需要先按其中的 TC-MAP-SETUP 准备 5 张卡片。TC-AI-* 需要先做 TC-70 里的 TC-AI-SETUP（导入私密 AI 配置，导入后立即删除平板上的副本）。
 

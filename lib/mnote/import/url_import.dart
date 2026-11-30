@@ -4,11 +4,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:saber/mnote/net/net.dart';
 
 /// Creates the HTTP client for downloads. Widget tests replace HTTP with a
 /// fake that answers 400; tests can set this to get a real client.
 @visibleForTesting
-HttpClient Function() httpClientFactory = HttpClient.new;
+HttpClient Function() httpClientFactory = Net.client;
 
 /// Largest PDF accepted from a link.
 const maxPdfDownloadBytes = 200 * 1024 * 1024;
@@ -93,6 +94,7 @@ Future<DownloadedPdf> downloadPdf(
   Duration connectTimeout = const Duration(seconds: 20),
   Duration idleTimeout = const Duration(seconds: 30),
 }) async {
+  if (client == null) await Net.ready(url);
   final http = client ?? httpClientFactory();
   http.connectionTimeout = connectTimeout;
   http.userAgent = 'mNote';
@@ -122,12 +124,12 @@ Future<DownloadedPdf> downloadPdf(
       req = await http.getUrl(url);
     } on SocketException catch (e) {
       throw UrlImportException(
-        '无法连接到 ${url.host}：${e.osError?.message ?? e.message}',
+        Net.withHint('无法连接到 ${url.host}：${e.osError?.message ?? e.message}', e),
       );
-    } on HandshakeException {
-      throw UrlImportException('与 ${url.host} 的安全连接失败');
-    } on TimeoutException {
-      throw UrlImportException('连接 ${url.host} 超时');
+    } on HandshakeException catch (e) {
+      throw UrlImportException(Net.withHint('与 ${url.host} 的安全连接失败', e));
+    } on TimeoutException catch (e) {
+      throw UrlImportException(Net.withHint('连接 ${url.host} 超时', e));
     }
     req.followRedirects = true;
     req.maxRedirects = 8;
@@ -139,7 +141,7 @@ Future<DownloadedPdf> downloadPdf(
     } on SocketException catch (e) {
       if (cancel?.isCancelled ?? false) throw UrlImportCancelled();
       throw UrlImportException(
-        '无法连接到 ${url.host}：${e.osError?.message ?? e.message}',
+        Net.withHint('无法连接到 ${url.host}：${e.osError?.message ?? e.message}', e),
       );
     } on HttpException catch (e) {
       if (cancel?.isCancelled ?? false) throw UrlImportCancelled();

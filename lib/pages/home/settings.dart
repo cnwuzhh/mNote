@@ -31,6 +31,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/mnote/net/network_settings.dart';
 import 'package:stow/stow.dart';
 
 class const SettingsPage({super.key}) extends StatefulWidget {
@@ -341,6 +342,9 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                   pref: stows.hyperlegibleFont,
                 ),
+
+                const SettingsSubtitle(subtitle: '网络'),
+                const NetworkProxySettings(),
 
                 SettingsSubtitle(subtitle: t.settings.prefCategories.writing),
                 SettingsSwitch(

@@ -25,6 +25,7 @@ import 'package:saber/data/routes.dart';
 import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/stroke_properties.dart';
 import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/mnote/net/net.dart';
 import 'package:saber/mnote/store/saber_store_sync.dart';
 import 'package:saber/mnote/store/study_store.dart';
 import 'package:saber/pages/editor/editor.dart';
@@ -97,6 +98,8 @@ Future<void> appRunner(List<String> args) async {
     if (DynamicMaterialApp.useYaruTitlebar)
       YaruWindowTitleBar.ensureInitialized(),
     stows.locale.waitUntilRead(),
+    stows.mnoteProxyMode.waitUntilRead(),
+    stows.mnoteProxyManual.waitUntilRead(),
     stows.url.waitUntilRead(),
     stows.allowInsecureConnections.waitUntilRead(),
     PencilShader.init(),
@@ -123,6 +126,18 @@ Future<void> appRunner(List<String> args) async {
   StudyStore.syncedRoot = () =>
       Directory('${FileManager.documentsDirectory}/.mnote');
   StudyStore.sync = SaberStoreSync();
+
+  // mNote network: one proxy policy for every HTTP client (设置 → 网络代理).
+  Net.mode = () =>
+      ProxyMode.values[stows.mnoteProxyMode.value.clamp(
+        0,
+        ProxyMode.values.length - 1,
+      )];
+  Net.manualProxy = () => Net.normalizeManual(stows.mnoteProxyManual.value);
+  stows.mnoteProxyMode.addListener(Net.reset);
+  stows.mnoteProxyManual.addListener(Net.reset);
+  if (stows.url.value.isNotEmpty)
+    unawaited(Net.ready(Uri.parse(stows.url.value)));
 
   LicenseRegistry.addLicense(() async* {
     for (final licenseFile in const [
