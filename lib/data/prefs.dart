@@ -87,6 +87,18 @@ class Stows {
   );
 
   /// mNote: 设置 → 网络代理 (index of ProxyMode) and the manual proxy.
+  /// mNote: 更新方式 (0 手动, 1 自动) and the time of the last check (ms).
+  final mnoteUpdateMode = PlainStow(
+    'mnoteUpdateMode',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+  final mnoteUpdateLastCheck = PlainStow(
+    'mnoteUpdateLastCheck',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+
   final mnoteProxyMode = PlainStow(
     'mnoteProxyMode',
     0,

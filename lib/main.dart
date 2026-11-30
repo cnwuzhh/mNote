@@ -99,6 +99,8 @@ Future<void> appRunner(List<String> args) async {
       YaruWindowTitleBar.ensureInitialized(),
     stows.locale.waitUntilRead(),
     stows.mnoteProxyMode.waitUntilRead(),
+    stows.mnoteUpdateMode.waitUntilRead(),
+    stows.mnoteUpdateLastCheck.waitUntilRead(),
     stows.mnoteProxyManual.waitUntilRead(),
     stows.url.waitUntilRead(),
     stows.allowInsecureConnections.waitUntilRead(),

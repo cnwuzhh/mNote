@@ -23,7 +23,6 @@ import 'package:saber/components/theming/adaptive_toggle_buttons.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/theming/uni_icon.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
-import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/locales.dart';
 import 'package:saber/data/prefs.dart';
@@ -32,6 +31,8 @@ import 'package:saber/data/sentry/sentry_init.dart';
 import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/mnote/net/network_settings.dart';
+import 'package:saber/mnote/update/update_settings.dart';
+import 'package:saber/mnote/update/updater.dart';
 import 'package:stow/stow.dart';
 
 class const SettingsPage({super.key}) extends StatefulWidget {
@@ -144,8 +145,6 @@ class _SettingsPageState extends State<SettingsPage> {
     platform = Theme.of(context).platform;
     final cupertino = platform.isCupertino;
 
-    final requiresManualUpdates = FlavorConfig.appStore.isEmpty;
-
     final materialIcon = switch (defaultTargetPlatform) {
       .windows => FontAwesomeIcons.windows,
       _ => Icons.android,
@@ -173,16 +172,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               actions: [
-                if (UpdateManager.status.value != .upToDate)
+                if (Updater.state.value is UpdateAvailable ||
+                    Updater.state.value is UpdateReady)
                   IconButton(
                     tooltip: t.home.tooltips.showUpdateDialog,
                     icon: const Icon(Icons.system_update),
-                    onPressed: () {
-                      UpdateManager.showUpdateDialog(
-                        context,
-                        userTriggered: true,
-                      );
-                    },
+                    onPressed: () => showUpdateDialog(context),
                   ),
               ],
             ),
@@ -345,6 +340,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
                 const SettingsSubtitle(subtitle: '网络'),
                 const NetworkProxySettings(),
+
+                const SettingsSubtitle(subtitle: '更新'),
+                const UpdateSettings(),
 
                 SettingsSubtitle(subtitle: t.settings.prefCategories.writing),
                 SettingsSwitch(
@@ -575,29 +573,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       }
                     },
                   ),
-                if (requiresManualUpdates ||
-                    stows.shouldCheckForUpdates.value !=
-                        stows.shouldCheckForUpdates.defaultValue) ...[
-                  SettingsSwitch(
-                    title: t.settings.prefLabels.shouldCheckForUpdates,
-                    icon: Icons.system_update,
-                    pref: stows.shouldCheckForUpdates,
-                    afterChange: (_) => setState(() {}),
-                  ),
-                  Collapsible(
-                    collapsed: !stows.shouldCheckForUpdates.value,
-                    axis: .vertical,
-                    child: SettingsSwitch(
-                      title: t.settings.prefLabels.shouldAlwaysAlertForUpdates,
-                      subtitle: t
-                          .settings
-                          .prefDescriptions
-                          .shouldAlwaysAlertForUpdates,
-                      icon: Icons.system_security_update_warning,
-                      pref: stows.shouldAlwaysAlertForUpdates,
-                    ),
-                  ),
-                ],
+                // mNote: updates are in the 「更新」 section (UpdateSettings).
                 SettingsSwitch(
                   title: t.settings.prefLabels.allowInsecureConnections,
                   subtitle:
