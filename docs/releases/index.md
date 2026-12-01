@@ -21,3 +21,4 @@
 | mnote-20261130-0829-f1893079-debug | 2026-11-30 08:30 | debug | f1893079 | [0.9.0 测试版：汇总自上次完整测试（mnote-20261127-1238-…](mnote-20261130-0829-f1893079-debug.md) |
 | mnote-20261130-1035-868c91a9-debug | 2026-11-30 10:36 | debug | 868c91a9 | [修复 BUG-WIN-HTTP-01：Windows 不使用系统代理 / PAC…](mnote-20261130-1035-868c91a9-debug.md) |
 | mnote-20261130-1117-fa83a7b9-debug | 2026-11-30 11:18 | debug | fa83a7b9 | [新增自动 / 手动更新（默认手动）：从 GitHub Releases 检查、下…](mnote-20261130-1117-fa83a7b9-debug.md) |
+| mnote-20261201-1026-7e773020-debug | 2026-12-01 10:28 | debug | 7e773020 | [单词翻译改用离线词典：英→中（ECDICT）、日→中（JMdict + 维基词典…](mnote-20261201-1026-7e773020-debug.md) |
