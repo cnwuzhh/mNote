@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
+import 'package:saber/mnote/dict/dict_file.dart';
+import 'package:saber/mnote/dict/dictionary.dart';
 import 'package:saber/mnote/ink/ink_document.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/pdf_geometry.dart';
@@ -44,6 +46,8 @@ void main() {
     'paper',
     'immersive',
     'shift',
+    'dict',
+    'dict-ja',
   ]) {
     final night = variant == 'night';
     testWidgets(
@@ -144,6 +148,31 @@ void main() {
           ..addCard(set, a)
           ..addCard(set, b)
           ..addCard(set, c);
+        if (variant == 'dict' || variant == 'dict-ja') {
+          final d = Dictionary(
+            open: (n) =>
+                DictFile.fromFiles('assets/dict/$n.idx', 'assets/dict/$n.dat'),
+          );
+          final rs = await rectsOf(1, 'correct reading', 'correct reading');
+          // Real file reads: outside the test clock.
+          final r = (await tester.runAsync(
+            () => variant == 'dict'
+                ? d.lookupEnglish('reading')
+                : d.lookupJapanese('食べた'),
+          ))!;
+          set.aiNotes.add(
+            AiNote(
+              id: 'dw',
+              docId: doc.id,
+              kind: AiNote.translate,
+              rects: rs,
+              source: variant == 'dict' ? 'reading' : '食べた',
+              result: r.plainText,
+              providerName: '离线词典 · ${r.source}',
+              dict: r.toJson(),
+            ),
+          );
+        }
         if (variant == 'ai') {
           // Real DeepSeek Flash outputs for this sentence (2026-11-27 test).
           final rs = await rectsOf(
@@ -271,6 +300,17 @@ void main() {
           await frames();
         }
 
+        if (variant == 'dict' || variant == 'dict-ja') {
+          final ctl = tester
+              .widget<PdfViewer>(find.byType(PdfViewer))
+              .controller!;
+          ctl
+              .goTo(Matrix4.translationValues(0, -330, 0)..multiply(ctl.value))
+              .ignore();
+          await frames(8);
+          await tester.tap(find.byKey(const ValueKey('ai-marker-dw')));
+          await frames(4);
+        }
         if (variant == 'ai') {
           final ctl = tester
               .widget<PdfViewer>(find.byType(PdfViewer))

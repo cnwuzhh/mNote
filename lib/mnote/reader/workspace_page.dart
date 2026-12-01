@@ -11,6 +11,7 @@ import 'package:saber/mnote/ai/ai_config.dart';
 import 'package:saber/mnote/ai/ai_prompts.dart';
 import 'package:saber/mnote/ai/ai_settings_page.dart';
 import 'package:saber/mnote/cards/card_detail_panel.dart';
+import 'package:saber/mnote/dict/dictionary.dart';
 import 'package:saber/mnote/export/pdf_export.dart';
 import 'package:saber/mnote/ink/ink_document.dart';
 import 'package:saber/mnote/ink/ink_input_layer.dart';
@@ -91,6 +92,11 @@ class _WorkspacePageState extends State<WorkspacePage>
   AiConfig? aiConfig;
   final aiRuns = <String, AiRunState>{};
   final _aiCancel = <String, AiCancelToken>{};
+
+  /// Page text around each note's passage (for 「结合上下文解释」), and the
+  /// explain notes that ask for one word's meaning in context.
+  final _noteContext = <String, String?>{};
+  final _wordSense = <String>{};
   String? openNoteId;
   var hideAiMarks = false;
   Offset? _scrimDown;
@@ -1080,14 +1086,45 @@ class _WorkspacePageState extends State<WorkspacePage>
   // ---------------- AI translate / explain ----------------
 
   Future<void> _aiOnSelection(PdfTextSelectionDelegate d, String kind) async {
+    final ranges = await d.getSelectedTextRanges();
+    final raw = await d.getSelectedText();
+    final rects = lineRectsForRanges(ranges);
+    if (rects.isEmpty) return;
+    final text = cleanExcerptText(raw);
+    // Context for explanations: the text around the selection on its page.
+    String? pageContext;
+    var pageText = '';
+    if (ranges.isNotEmpty) {
+      final full = ranges.first.pageText.fullText;
+      pageText = full;
+      final a = (ranges.first.start - 500).clamp(0, full.length);
+      final b = (ranges.last.end + 500).clamp(0, full.length);
+      pageContext = cleanExcerptText(full.substring(a, b));
+    }
+    await d.clearTextSelection();
+    if (kind == AiNote.translate) {
+      await translateOrLookUp(
+        rects,
+        text,
+        pageText: pageText,
+        context: pageContext,
+      );
+    } else if (await _aiReady()) {
+      startAiNote(kind, rects, text, context: pageContext);
+    }
+  }
+
+  /// AI can be used: not switched off for this set, a service configured
+  /// (otherwise offers to set one up).
+  Future<bool> _aiReady() async {
     if (set.aiDisabled) {
       _toast('这个学习集已关闭 AI（在学习集页右上角可以打开）');
-      return;
+      return false;
     }
     if (aiConfig == null) {
       aiConfig = await aiConfigStore.load();
       if (aiConfig == null) {
-        if (!mounted) return;
+        if (!mounted) return false;
         final go = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -1109,24 +1146,55 @@ class _WorkspacePageState extends State<WorkspacePage>
           ),
         );
         if (go == true) await _openAiSettings();
-        return;
+        return false;
       }
     }
-    final ranges = await d.getSelectedTextRanges();
-    final raw = await d.getSelectedText();
-    final rects = lineRectsForRanges(ranges);
-    if (rects.isEmpty) return;
-    final text = cleanExcerptText(raw);
-    // Context for explanations: the text around the selection on its page.
-    String? pageContext;
-    if (ranges.isNotEmpty) {
-      final full = ranges.first.pageText.fullText;
-      final a = (ranges.first.start - 500).clamp(0, full.length);
-      final b = (ranges.last.end + 500).clamp(0, full.length);
-      pageContext = cleanExcerptText(full.substring(a, b));
-    }
-    await d.clearTextSelection();
-    startAiNote(kind, rects, text, context: pageContext);
+    return true;
+  }
+
+  /// 「翻译」: a single English / Japanese word comes from the offline
+  /// dictionary at once (no AI needed); anything else is translated by AI.
+  Future<AiNote?> translateOrLookUp(
+    List<PageRect> rects,
+    String text, {
+    String pageText = '',
+    String? context,
+  }) async {
+    final hit = await Dictionary.instance.lookupSelection(
+      text,
+      pageText: pageText,
+    );
+    if (!mounted) return null;
+    if (hit != null) return startDictNote(rects, text, hit, context: context);
+    if (!await _aiReady()) return null;
+    return startAiNote(AiNote.translate, rects, text, context: context);
+  }
+
+  /// A 「译」 note answered by the offline dictionary.
+  AiNote startDictNote(
+    List<PageRect> rects,
+    String text,
+    DictResult hit, {
+    String? context,
+  }) {
+    final note = AiNote(
+      id: newId(),
+      docId: doc.id,
+      kind: AiNote.translate,
+      rects: rects,
+      source: text,
+      result: hit.plainText,
+      providerName: '离线词典 · ${hit.source}',
+      dict: hit.toJson(),
+    );
+    set.aiNotes.add(note);
+    _noteContext[note.id] = context;
+    store.touch(set);
+    setState(() {
+      if (!(aiConfig?.markerOnly ?? false)) openNoteId = note.id;
+    });
+    _repaintPages();
+    return note;
   }
 
   /// Creates an AI note for a passage and starts generating it. Public so
@@ -1136,6 +1204,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     List<PageRect> rects,
     String text, {
     String? context,
+    bool wordSense = false,
   }) {
     final note = AiNote(
       id: newId(),
@@ -1145,6 +1214,8 @@ class _WorkspacePageState extends State<WorkspacePage>
       source: text,
     );
     set.aiNotes.add(note);
+    _noteContext[note.id] = context;
+    if (wordSense) _wordSense.add(note.id);
     store.touch(set);
     setState(() {
       if (!(aiConfig?.markerOnly ?? false)) openNoteId = note.id;
@@ -1162,13 +1233,21 @@ class _WorkspacePageState extends State<WorkspacePage>
     final run = aiRuns[note.id] = AiRunState();
     setState(() {});
     final msgs = note.kind == AiNote.explain
-        ? explainMessages(
-            note.source,
-            targetLanguage: cfg.targetLanguage,
-            docTitle: doc.title,
-            page: note.page,
-            context: context,
-          )
+        ? (_wordSense.contains(note.id)
+              ? wordInContextMessages(
+                  note.source,
+                  targetLanguage: cfg.targetLanguage,
+                  docTitle: doc.title,
+                  page: note.page,
+                  context: context ?? _noteContext[note.id],
+                )
+              : explainMessages(
+                  note.source,
+                  targetLanguage: cfg.targetLanguage,
+                  docTitle: doc.title,
+                  page: note.page,
+                  context: context ?? _noteContext[note.id],
+                ))
         : translateMessages(
             note.source,
             targetLanguage: cfg.targetLanguage,
@@ -1262,7 +1341,9 @@ class _WorkspacePageState extends State<WorkspacePage>
       _toast('这句话还没有卡片：可以点「摘录为卡片」');
       return;
     }
-    final label = n.kind == AiNote.explain ? '【AI 解释】' : '【AI 译文】';
+    final label = n.dict != null
+        ? '【词典】'
+        : (n.kind == AiNote.explain ? '【AI 解释】' : '【AI 译文】');
     c.note = c.note.trim().isEmpty
         ? '$label${_noteText(n)}'
         : '${c.note.trim()}\n$label${_noteText(n)}';
@@ -1271,7 +1352,9 @@ class _WorkspacePageState extends State<WorkspacePage>
   }
 
   void _noteToCard(AiNote n) {
-    final label = n.kind == AiNote.explain ? '【AI 解释】' : '【AI 译文】';
+    final label = n.dict != null
+        ? '【词典】'
+        : (n.kind == AiNote.explain ? '【AI 解释】' : '【AI 译文】');
     final card = MCard(
       id: newId(),
       docId: doc.id,
@@ -1404,6 +1487,31 @@ class _WorkspacePageState extends State<WorkspacePage>
             },
             onDelete: () => _deleteNote(note),
             onOpenSettings: _openAiSettings,
+            onExplainInContext: note.dict == null
+                ? null
+                : () async {
+                    if (!await _aiReady()) return;
+                    startAiNote(
+                      AiNote.explain,
+                      note.rects,
+                      note.source.trim(),
+                      context: _noteContext[note.id],
+                      wordSense: true,
+                    );
+                  },
+            onAiTranslate: note.dict == null
+                ? null
+                : () async {
+                    if (!await _aiReady()) return;
+                    setState(() {
+                      note
+                        ..dict = null
+                        ..result = ''
+                        ..providerName = '';
+                    });
+                    store.touch(set);
+                    _runAi(note, context: _noteContext[note.id]);
+                  },
           ),
         ),
       ),

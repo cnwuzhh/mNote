@@ -225,6 +225,13 @@ flutter:
     - assets/google_fonts/Dekko/OFL.txt
     - assets/google_fonts/Fira_Mono/OFL.txt
     - assets/google_fonts/Neucha/OFL.txt
+    # mNote offline dictionaries (scripts/build_dicts.py)
+    - assets/dict/en_zh.idx
+    - assets/dict/en_zh.dat
+    - assets/dict/ja_zh.idx
+    - assets/dict/ja_zh.dat
+    - assets/dict/SOURCES.md
+    - assets/dict/LICENSE-ECDICT.txt
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware

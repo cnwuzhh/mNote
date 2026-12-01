@@ -55,3 +55,26 @@ List<Map<String, String>> explainMessages(
     ].join('\n'),
   },
 ];
+
+/// What one word means in this passage (the dictionary lists all senses).
+List<Map<String, String>> wordInContextMessages(
+  String word, {
+  required String targetLanguage,
+  String? context,
+  String? docTitle,
+  int? page,
+}) => [
+  {
+    'role': 'system',
+    'content':
+        '你帮助用户读论文。用户选了一个词，词典已经给出了它的所有义项。请只说明这个词在下面这段话里的具体意思（用 $targetLanguage），2–3 句话，不要罗列词典义项；如果是术语，说明它在这里指什么。只依据给出的原文，不要编造。',
+  },
+  {
+    'role': 'user',
+    'content': [
+      if (docTitle != null) '文档：$docTitle${page == null ? '' : '（第 $page 页）'}',
+      '词：$word',
+      if (context != null && context.isNotEmpty) '上下文：$context',
+    ].join('\n'),
+  },
+];

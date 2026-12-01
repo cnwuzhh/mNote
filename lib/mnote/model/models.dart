@@ -231,6 +231,7 @@ class AiNote {
     required this.source,
     this.result = '',
     this.providerName = '',
+    this.dict,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -248,6 +249,10 @@ class AiNote {
   final String source;
   String result;
   String providerName;
+
+  /// Offline dictionary answer (DictResult.toJson) for a single word; null
+  /// for AI results.
+  Map<String, dynamic>? dict;
   final DateTime createdAt;
 
   int get page => rects.isEmpty ? 1 : rects.map((r) => r.page).reduce(min);
@@ -260,6 +265,7 @@ class AiNote {
     'source': source,
     'result': result,
     'provider': providerName,
+    'dict': ?dict,
     'createdAt': createdAt.toIso8601String(),
   };
 
@@ -274,6 +280,7 @@ class AiNote {
     source: j['source'] as String? ?? '',
     result: j['result'] as String? ?? '',
     providerName: j['provider'] as String? ?? '',
+    dict: (j['dict'] as Map?)?.cast<String, dynamic>(),
     createdAt: DateTime.tryParse(j['createdAt'] as String? ?? ''),
   );
 }

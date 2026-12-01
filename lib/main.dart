@@ -151,6 +151,19 @@ Future<void> appRunner(List<String> args) async {
       final license = await rootBundle.loadString(licenseFile);
       yield LicenseEntryWithLineBreaks(const ['google_fonts'], license);
     }
+    // mNote offline dictionaries.
+    yield LicenseEntryWithLineBreaks(
+      const ['ECDICT（英汉词典数据）'],
+      'ECDICT — https://github.com/skywind3000/ECDICT\n\n${await rootBundle.loadString('assets/dict/LICENSE-ECDICT.txt')}',
+    );
+    yield const LicenseEntryWithLineBreaks(
+      ['JMdict（日语词典数据）'],
+      'This application uses the JMdict dictionary files. These files are the property of the Electronic Dictionary Research and Development Group (EDRDG), and are used in conformance with the Group\'s licence: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). https://www.edrdg.org/edrdg/licence.html\n\nConverted by jmdict-simplified (https://github.com/scriptin/jmdict-simplified). mNote\'s trimmed version (assets/dict/ja_zh.*) is likewise available under CC BY-SA 4.0.',
+    );
+    yield const LicenseEntryWithLineBreaks(
+      ['维基词典（日语词条的中文释义）'],
+      'Chinese meanings of Japanese words come from the Chinese Wiktionary (https://zh.wiktionary.org), extracted by kaikki.org / wiktextract, under Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0). mNote converted them to Simplified Chinese and cleaned them; the result is likewise available under CC BY-SA 4.0.',
+    );
   });
 
   HttpOverrides.global = NcHttpOverrides();
