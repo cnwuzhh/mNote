@@ -2,10 +2,10 @@
 // Run `./scripts/bump_version.dart --help` for more information.
 
 /// The current app version as an ordinal number.
-const buildNumber = 9030;
+const buildNumber = 9040;
 
 /// The current app version as a string.
-const buildName = '0.9.3';
+const buildName = '0.9.4';
 
 /// The year in which the current version was released.
 const buildYear = 2026;
