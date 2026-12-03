@@ -102,6 +102,7 @@
 | TC-WIN-07 | Windows 更新 | P1 |  | cases/TC-80-windows.md | 更新 |
 | TC-DICT-01 | 单词用离线词典（英→中） | P0 | ✓ | cases/TC-70-reading.md | 离线词典 |
 | TC-DICT-02 | 日语单词用离线词典（日→中） | P1 |  | cases/TC-70-reading.md | 离线词典 |
+| TC-DOC-02 | 文档名称：arXiv 自动取标题、铅笔改名 | P1 |  | cases/TC-20-studyset-reader-excerpt.md | 文档名称 |
 
 TC-WIN-* 在 Windows 电脑上执行，安装包在 `/home/johnson/mnote-builds/windows/LATEST/`（不在平板编译目录里，见 cases/TC-80-windows.md）。TC-40 的用例需要先按其中的 TC-MAP-SETUP 准备 5 张卡片。TC-AI-* 需要先做 TC-70 里的 TC-AI-SETUP（导入私密 AI 配置，导入后立即删除平板上的副本）。
 

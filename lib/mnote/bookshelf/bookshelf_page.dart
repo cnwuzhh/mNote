@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/mnote/ai/ai_settings_page.dart';
+import 'package:saber/mnote/import/arxiv.dart';
 import 'package:saber/mnote/import/url_import.dart';
-
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
 import 'package:saber/mnote/store/study_store.dart';
@@ -487,7 +487,22 @@ class StudySetPage extends StatelessWidget {
                               isThreeLine: d.sourceUrl != null,
                               // Long-press to rename (e.g. a title taken from a link).
                               onLongPress: () => _docMenu(context, d),
-                              trailing: const Icon(Icons.chevron_right),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    key: ValueKey('doc-edit-${d.id}'),
+                                    tooltip: '编辑名称',
+                                    icon: Icon(
+                                      Icons.edit_outlined,
+                                      color: p.ink3,
+                                      size: 20,
+                                    ),
+                                    onPressed: () => _renameDoc(context, d),
+                                  ),
+                                  const Icon(Icons.chevron_right),
+                                ],
+                              ),
                               onTap: () => openDoc(context, d),
                             ),
                           ),
@@ -531,6 +546,16 @@ class StudySetPage extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
+            if (arxivIdFrom(sourceUrl: d.sourceUrl, fileName: d.title) != null)
+              ListTile(
+                key: const ValueKey('doc-arxiv-title'),
+                leading: const Icon(Icons.auto_fix_high_outlined),
+                title: const Text('使用 arXiv 论文标题'),
+                subtitle: Text(
+                  'arXiv:${arxivIdFrom(sourceUrl: d.sourceUrl, fileName: d.title)}',
+                ),
+                onTap: () => Navigator.pop(ctx, 'arxiv'),
+              ),
             ListTile(
               key: const ValueKey('doc-rename'),
               leading: const Icon(Icons.edit_outlined),
@@ -554,7 +579,13 @@ class StudySetPage extends StatelessWidget {
       ),
     );
     if (!context.mounted) return;
-    if (choice == 'rename') {
+    if (choice == 'arxiv') {
+      await _useArxivTitle(
+        context,
+        d,
+        arxivIdFrom(sourceUrl: d.sourceUrl, fileName: d.title)!,
+      );
+    } else if (choice == 'rename') {
       await _renameDoc(context, d);
     } else if (choice == 'delete') {
       await _deleteDoc(context, d);
@@ -619,6 +650,54 @@ class StudySetPage extends StatelessWidget {
           ),
         ),
       );
+  }
+
+  /// Text of the first page (the arXiv stamp is printed there).
+  static Future<String> _firstPageText(PdfDocument pdf) async {
+    if (pdf.pages.isEmpty) return '';
+    try {
+      final t = (await pdf.pages.first.loadStructuredText()).fullText;
+      return t.length > 6000 ? t.substring(0, 6000) : t;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// arXiv papers: replace the id-like name with the paper title (fetched
+  /// in the background; kept as is offline or if renamed meanwhile).
+  void _autoArxivTitle(StudyDoc doc, String? id) {
+    if (id == null) return;
+    final initial = doc.title;
+    fetchArxivTitle(id).then((t) {
+      if (t == null || doc.title != initial) return;
+      doc.title = t;
+      store.touch(set);
+    });
+  }
+
+  Future<void> _useArxivTitle(
+    BuildContext context,
+    StudyDoc d,
+    String id,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(content: Text('正在从 arXiv 获取标题…'), persist: false),
+    );
+    final t = await fetchArxivTitle(id);
+    messenger.hideCurrentSnackBar();
+    if (t == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('没有取到标题（可能没有联网，或者设置 → 网络代理需要调整）'),
+          persist: false,
+        ),
+      );
+      return;
+    }
+    d.title = t;
+    store.touch(set);
+    messenger.showSnackBar(SnackBar(content: Text('已改名为「$t」'), persist: false));
   }
 
   Future<void> _renameDoc(BuildContext context, StudyDoc d) async {
@@ -738,9 +817,11 @@ class StudySetPage extends StatelessWidget {
       );
       try {
         var pages = 0;
+        var firstPage = '';
         try {
           final pdf = await PdfDocument.openFile(got.file.path);
           pages = pdf.pages.length;
+          firstPage = await _firstPageText(pdf);
           await pdf.dispose();
         } catch (_) {
           throw UrlImportException('下载的文件已损坏或无法打开');
@@ -751,6 +832,14 @@ class StudySetPage extends StatelessWidget {
           title: got.title,
           pageCount: pages,
           sourceUrl: got.url.toString(),
+        );
+        _autoArxivTitle(
+          doc,
+          arxivIdFrom(
+            sourceUrl: got.url.toString(),
+            fileName: got.title,
+            firstPageText: firstPage,
+          ),
         );
       } finally {
         if (got.file.existsSync()) await got.file.delete();
@@ -800,9 +889,11 @@ class StudySetPage extends StatelessWidget {
       '',
     );
     var pages = 0;
+    var firstPage = '';
     try {
       final pdf = await PdfDocument.openFile(path);
       pages = pdf.pages.length;
+      firstPage = await _firstPageText(pdf);
       await pdf.dispose();
     } catch (_) {
       // The page count is filled in when the reader opens the file.
@@ -812,6 +903,10 @@ class StudySetPage extends StatelessWidget {
       path,
       title: title,
       pageCount: pages,
+    );
+    _autoArxivTitle(
+      doc,
+      arxivIdFrom(fileName: file.name, firstPageText: firstPage),
     );
     if (context.mounted) await openDoc(context, doc);
   }

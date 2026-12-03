@@ -184,3 +184,14 @@
 | 6 | force-stop 后重新打开 | A 仍然没有；`adb shell run-as io.github.cnwuzhh.mnote sh -c 'ls app_flutter/mNote/.mnote/sets/*/docs/'` 里 A 的 PDF 已不在 |
 | 7 | 已登录 Nextcloud 时 | 同步后，另一台设备（或 TC-NC-05 的方法重装后）也看不到 A |
 
+## TC-DOC-02 文档名称：arXiv 论文自动取标题、铅笔图标改名　P1
+需要联网（公司网络下确认「网络代理」设置正确）。
+| # | 操作 | 期望 |
+|---|---|---|
+| 1 | 「从网络链接」导入 `https://arxiv.org/abs/2503.15937` | 导入后几秒内，列表里的名称从 `2503.15937`（或类似编号）变为「Advancing Mobile GUI Agents: A Verifier-Driven Approach to Practical Deployment」 |
+| 2 | 从本机导入一个文件名是 arXiv 编号的 PDF（如 `2610.18579v1.pdf`，即测试论文） | 名称变为「Reading Right, Acting Wrong: …」 |
+| 3 | 从本机导入一个普通 PDF（文件名不是 arXiv 编号、也不是 arXiv 论文） | 名称仍是文件名，不联网查询 |
+| 4 | 断网后导入第 2 步的文件 | 名称保持文件名（不报错）；联网后长按 →「使用 arXiv 论文标题」可以补上 |
+| 5 | 文档行右侧的铅笔图标 | 弹出「重命名文档」，改名后列表立即更新 |
+| 6 | 对已经改过名、来源是 arXiv 的文档长按 | 菜单有「使用 arXiv 论文标题」和 arXiv 编号；普通文档没有这一项 |
+
