@@ -4,6 +4,11 @@ name: Update goldens
 # (fonts and rendering must match). Uploads the changed images as an
 # artifact; review them and commit by hand.
 on:
+  # Also runs when this file changes on a branch other than main (manual
+  # dispatch only works once the workflow is on the default branch).
+  push:
+    branches-ignore: [main]
+    paths: [.github/workflows/update-goldens.yml]
   workflow_dispatch:
     inputs:
       tests:
@@ -30,7 +35,7 @@ jobs:
         run: dart run golden_screenshot:download_apple_fonts
       - name: Update goldens
         env:
-          TESTS: ${{ inputs.tests }}
+          TESTS: ${{ inputs.tests || 'test/home_theme_test.dart test/login_golden_test.dart' }}
         run: flutter test --no-pub --update-goldens $TESTS
       - name: List changed images
         run: git status --porcelain -- test/ | tee changed.txt
