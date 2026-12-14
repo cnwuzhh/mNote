@@ -85,7 +85,7 @@ void main() => group('Update manager:', () {
     },
   );
 
-  test('Test that the latest version can be parsed from GitHub', () async {
+  test(skip: 'Expects a Saber version (> 1.34); mNote is 0.9.x and checks updates with lib/mnote/update/updater.dart (test/mnote/updater_test.dart)', 'Test that the latest version can be parsed from GitHub', () async {
     final int? newestVersion;
     try {
       newestVersion = await UpdateManager.getNewestVersion();

@@ -78,7 +78,13 @@ class ReadingLog {
     }
   }
 
-  Future<void> save() => AtomicFile.write(
+  Future<void> save() async {
+    // The set was deleted (or its folder removed): nothing to keep.
+    if (!file.parent.existsSync()) return;
+    await _write();
+  }
+
+  Future<void> _write() => AtomicFile.write(
     file,
     utf8.encode(
       jsonEncode({

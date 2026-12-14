@@ -99,6 +99,8 @@ class ReadingSession extends ChangeNotifier {
           final log = await loadLog();
           log.put(copy);
           await log.save();
+        } on FileSystemException {
+          // The set's folder went away meanwhile (set deleted): nothing to keep.
         } catch (e) {
           debugPrint('ReadingSession: could not save: $e');
         }

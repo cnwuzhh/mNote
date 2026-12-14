@@ -1,4 +1,7 @@
 @TestOn('linux || mac-os || windows')
+@Skip(
+  'Saber release process (translated changelogs, bump_version metadata); mNote releases with scripts/mnote_release.sh and docs/releases/',
+)
 library;
 
 import 'dart:io';

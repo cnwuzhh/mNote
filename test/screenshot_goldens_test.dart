@@ -1,3 +1,8 @@
+@Skip(
+  'Saber app-store screenshots (home / login / settings); mNote is rebranded and does not publish them. mNote UI: test/mnote/*screenshot*_test.dart',
+)
+library;
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';
