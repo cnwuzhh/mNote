@@ -5,8 +5,8 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:path_provider/path_provider.dart';
-
 import 'package:saber/mnote/model/models.dart';
+import 'package:saber/mnote/stats/reading_log.dart';
 import 'package:saber/mnote/store/atomic_file.dart';
 
 /// Local persistence for study sets.
@@ -108,6 +108,12 @@ class StudyStore extends ChangeNotifier {
   /// A file under [rootDir] was downloaded ([deleted]: removed remotely).
   @visibleForTesting
   Future<void> onIncoming({required bool deleted, required String path}) async {
+    // Reading time from another device: read it again next time.
+    final rm = RegExp(r'/sets/([^/]+)/reading\.json$').firstMatch(path);
+    if (rm != null && _inSets(path)) {
+      _readingLogs.remove(rm.group(1));
+      return;
+    }
     final m = RegExp(r'/sets/([^/]+)/set\.json$').firstMatch(path);
     if (m == null || !_inSets(path)) return;
     final id = m.group(1)!;
@@ -182,6 +188,16 @@ class StudyStore extends ChangeNotifier {
 
   Directory _setDir(String id) => Directory('${rootDir.path}/sets/$id');
   File _setFile(String id) => File('${_setDir(id).path}/set.json');
+
+  final _readingLogs = <String, Future<ReadingLog>>{};
+
+  /// Where a set's reading time is kept (synced like the rest of the set).
+  File readingFile(StudySet set) =>
+      File('${_setDir(set.id).path}/reading.json');
+
+  /// The set's reading log, read once and then kept.
+  Future<ReadingLog> readingLog(StudySet set) =>
+      _readingLogs[set.id] ??= ReadingLog.load(readingFile(set));
 
   File docFile(StudySet set, StudyDoc doc) =>
       File('${_setDir(set.id).path}/docs/${doc.fileName}');
@@ -302,6 +318,7 @@ class StudyStore extends ChangeNotifier {
 
   Future<void> deleteSet(StudySet set) async {
     _deleted.add(set.id);
+    _readingLogs.remove(set.id);
     _sets.remove(set);
     _pendingSaves.remove(set.id)?.cancel();
     // Let a save that is already running finish before removing the folder.

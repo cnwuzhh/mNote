@@ -10,6 +10,7 @@ import 'package:saber/mnote/import/arxiv.dart';
 import 'package:saber/mnote/import/url_import.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
+import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/store/study_store.dart';
 import 'package:saber/mnote/theme/mnote_theme.dart';
 
@@ -402,6 +403,21 @@ class StudySetPage extends StatelessWidget {
                         set.name = n.trim();
                         store.touch(set);
                       }
+                    },
+                  ),
+                  IconButton(
+                    key: const ValueKey('btn-set-stats'),
+                    tooltip: '阅读统计',
+                    icon: const Icon(Icons.insights_outlined),
+                    onPressed: () async {
+                      final log = await store.readingLog(set);
+                      if (!context.mounted) return;
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              SetReadingStatsPage(set: set, log: log),
+                        ),
+                      );
                     },
                   ),
                   IconButton(

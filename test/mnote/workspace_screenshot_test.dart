@@ -10,6 +10,8 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/mnote/dict/dict_file.dart';
 import 'package:saber/mnote/dict/dictionary.dart';
 import 'package:saber/mnote/ink/ink_document.dart';
+import 'package:saber/mnote/stats/reading_log.dart';
+import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/pdf_geometry.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
@@ -48,6 +50,8 @@ void main() {
     'shift',
     'dict',
     'dict-ja',
+    'stats',
+    'set-stats',
   ]) {
     final night = variant == 'night';
     testWidgets(
@@ -148,6 +152,33 @@ void main() {
           ..addCard(set, a)
           ..addCard(set, b)
           ..addCard(set, c);
+        if (variant == 'stats' || variant == 'set-stats') {
+          await tester.runAsync(() async {
+            final log = await store.readingLog(set);
+            final n = DateTime.now();
+            final minutes = [35, 0, 62, 18, 0, 47, 25];
+            for (var i = 0; i < 7; i++) {
+              if (minutes[i] == 0) continue;
+              log.put(
+                ReadingSegment(
+                  id: 's$i',
+                  docId: doc.id,
+                  start: DateTime(n.year, n.month, n.day - (6 - i), 0, 5),
+                  seconds: minutes[i] * 60,
+                ),
+              );
+            }
+            log.put(
+              ReadingSegment(
+                id: 'old',
+                docId: doc.id,
+                start: DateTime(n.year, n.month, n.day - 20, 21),
+                seconds: 5400,
+              ),
+            );
+            await log.save();
+          });
+        }
         if (variant == 'dict' || variant == 'dict-ja') {
           final d = Dictionary(
             open: (n) =>
@@ -300,6 +331,19 @@ void main() {
           await frames();
         }
 
+        if (variant == 'stats') {
+          await tester.tap(find.byKey(const ValueKey('reading-clock')));
+          await frames(10);
+        }
+        if (variant == 'set-stats') {
+          final log = (await tester.runAsync(() => store.readingLog(set)))!;
+          Navigator.of(tester.element(find.byType(WorkspacePage))).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SetReadingStatsPage(set: set, log: log),
+            ),
+          );
+          await frames(30);
+        }
         if (variant == 'dict' || variant == 'dict-ja') {
           final ctl = tester
               .widget<PdfViewer>(find.byType(PdfViewer))
@@ -393,7 +437,11 @@ void main() {
           }
         }
         await expectLater(
-          find.byType(WorkspacePage),
+          variant == 'set-stats'
+              ? find.byType(SetReadingStatsPage)
+              : variant == 'stats'
+              ? find.byType(MaterialApp) // the sheet is above the reader
+              : find.byType(WorkspacePage),
           matchesGoldenFile('screenshots/workspace_$variant.png'),
         );
         mnoteReadingTheme.value = ReadingTheme.day;

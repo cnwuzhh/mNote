@@ -213,6 +213,14 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     // Drain pdfrx's background page-loading timers after disposal.
     await tester.pump(const Duration(seconds: 2));
+    // The reader saved its reading time when it closed: let that write
+    // (started on the test clock) finish before waiting for all files.
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
     await tester.runAsync(() => store.flush());
   });
 }

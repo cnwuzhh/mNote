@@ -28,6 +28,8 @@ import 'package:saber/mnote/reader/pdf_geometry.dart';
 import 'package:saber/mnote/reader/reader_search.dart';
 import 'package:saber/mnote/reader/side_panels.dart';
 import 'package:saber/mnote/reader/source_sheet.dart';
+import 'package:saber/mnote/stats/reading_session.dart';
+import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/store/study_store.dart';
 import 'package:saber/mnote/theme/mnote_theme.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -85,6 +87,33 @@ class _WorkspacePageState extends State<WorkspacePage>
   Timer? _addedTimer;
   Offset? _menuAnchor;
   final panelCardKeys = <String, GlobalKey>{};
+
+  /// Reading time of this visit (top-bar clock, 阅读统计).
+  late final readingSession = ReadingSession(
+    docId: doc.id,
+    loadLog: () => store.readingLog(set),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Another page covering the reader (dialogs and sheets do not) pauses.
+    readingSession.setPaused(
+      PauseReason.covered,
+      !TickerMode.valuesOf(context).enabled,
+    );
+  }
+
+  Future<void> _showReadingStats() async {
+    final log = await store.readingLog(set);
+    if (!mounted) return;
+    await showDocReadingStats(
+      context,
+      doc: doc,
+      log: log,
+      session: readingSession,
+    );
+  }
 
   bool get reading => mode == WorkMode.excerpt || mode == WorkMode.handwrite;
 
@@ -181,6 +210,12 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Reading time: paused in the background or with the screen locked.
+    if (state == AppLifecycleState.resumed) {
+      readingSession.setPaused(PauseReason.background, false);
+    } else if (state != AppLifecycleState.inactive) {
+      readingSession.setPaused(PauseReason.background, true);
+    }
     if (state != AppLifecycleState.resumed) {
       store.flush();
       _saveInkNow();
@@ -201,6 +236,8 @@ class _WorkspacePageState extends State<WorkspacePage>
 
   @override
   void dispose() {
+    final session = readingSession;
+    session.close().whenComplete(session.dispose);
     WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_onViewChanged);
     _removeSearchListener?.call();
@@ -1698,6 +1735,8 @@ class _WorkspacePageState extends State<WorkspacePage>
             ),
           ),
           if (reading) ...[
+            ReadingClock(session: readingSession, onTap: _showReadingStats),
+            const SizedBox(width: 8),
             Text(
               total == 0
                   ? ''
