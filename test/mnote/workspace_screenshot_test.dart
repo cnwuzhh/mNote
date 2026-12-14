@@ -7,12 +7,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/mnote/dict/dict_file.dart';
 import 'package:saber/mnote/dict/dictionary.dart';
 import 'package:saber/mnote/ink/ink_document.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/pdf_geometry.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
+import 'package:saber/mnote/stats/floating_clock.dart';
 import 'package:saber/mnote/stats/reading_log.dart';
 import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/store/study_store.dart';
@@ -52,8 +54,10 @@ void main() {
     'dict-ja',
     'stats',
     'set-stats',
+    'clock-c',
+    'clock-c-night',
   ]) {
-    final night = variant == 'night';
+    final night = variant == 'night' || variant == 'clock-c-night';
     testWidgets(
       'workspace screenshot $variant',
       skip: Platform.environment['MNOTE_SCREENSHOTS'] != '1',
@@ -80,6 +84,14 @@ void main() {
             '$noto/NotoSerifCJK-Bold.ttc',
           ]);
           await _loadFont('MaterialIcons', ['$mat/MaterialIcons-Regular.otf']);
+          // Floating clock (bundled DSEG fonts).
+          await _loadFont('DSEG7Classic', [
+            'assets/fonts/dseg/DSEG7Classic-Regular.ttf',
+            'assets/fonts/dseg/DSEG7Classic-Bold.ttf',
+          ]);
+          await _loadFont('DSEG7Modern', [
+            'assets/fonts/dseg/DSEG7Modern-Regular.ttf',
+          ]);
           await pdfrxInitialize();
           dir = Directory.systemTemp.createTempSync('mnote_shot');
           store = await StudyStore.open(dir);
@@ -290,6 +302,9 @@ void main() {
         await tester.runAsync(() => ink.save(store.inkFile(set, doc)));
         await tester.runAsync(() => pdf.dispose());
 
+        stows.mnoteClockStyle.value = variant.startsWith('clock-c')
+            ? ClockStyle.digits.index
+            : ClockStyle.lcd.index;
         mnoteReadingTheme.value = night
             ? ReadingTheme.night
             : (variant == 'paper' ? ReadingTheme.paper : ReadingTheme.day);
@@ -445,6 +460,7 @@ void main() {
           matchesGoldenFile('screenshots/workspace_$variant.png'),
         );
         mnoteReadingTheme.value = ReadingTheme.day;
+        stows.mnoteClockStyle.value = 0;
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 2));
       },

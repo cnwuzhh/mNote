@@ -99,6 +99,18 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// mNote floating clock: style (0 液晶表盘, 1 浮动数字) and dock slot.
+  final mnoteClockStyle = PlainStow(
+    'mnoteClockStyle',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+  final mnoteClockSlot = PlainStow(
+    'mnoteClockSlot',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+
   final mnoteProxyMode = PlainStow(
     'mnoteProxyMode',
     0,

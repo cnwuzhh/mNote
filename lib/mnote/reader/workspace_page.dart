@@ -28,6 +28,7 @@ import 'package:saber/mnote/reader/pdf_geometry.dart';
 import 'package:saber/mnote/reader/reader_search.dart';
 import 'package:saber/mnote/reader/side_panels.dart';
 import 'package:saber/mnote/reader/source_sheet.dart';
+import 'package:saber/mnote/stats/floating_clock.dart';
 import 'package:saber/mnote/stats/reading_session.dart';
 import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/store/study_store.dart';
@@ -1735,8 +1736,6 @@ class _WorkspacePageState extends State<WorkspacePage>
             ),
           ),
           if (reading) ...[
-            ReadingClock(session: readingSession, onTap: _showReadingStats),
-            const SizedBox(width: 8),
             Text(
               total == 0
                   ? ''
@@ -2029,6 +2028,21 @@ class _WorkspacePageState extends State<WorkspacePage>
             right: 0,
             top: h / 2 - 36,
             child: EdgeHandle(onShow: () => setState(() => railHidden = false)),
+          ),
+
+        // ---- floating reading clock (drag to dock, tap for statistics) ----
+        if (reading)
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            right: railHidden ? 0 : _railWidth,
+            child: FloatingReadingClock(
+              session: readingSession,
+              onTap: _showReadingStats,
+              immersive: immersive,
+              night: mnoteReadingTheme.value == ReadingTheme.night,
+            ),
           ),
 
         // ---- overlays on top of the PDF (the PDF does not move) ----

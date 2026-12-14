@@ -232,6 +232,7 @@ flutter:
     - assets/dict/ja_zh.dat
     - assets/dict/SOURCES.md
     - assets/dict/LICENSE-ECDICT.txt
+    - assets/fonts/dseg/DSEG-LICENSE.txt
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/assets-and-images/#resolution-aware
@@ -259,6 +260,16 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
   fonts:
+    # mNote floating reading clock: DSEG seven-segment fonts (SIL OFL 1.1)
+    - family: DSEG7Classic
+      fonts:
+        - asset: assets/fonts/dseg/DSEG7Classic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/dseg/DSEG7Classic-Bold.ttf
+          weight: 700
+    - family: DSEG7Modern
+      fonts:
+        - asset: assets/fonts/dseg/DSEG7Modern-Regular.ttf
     - family: AtkinsonHyperlegibleNext
       fonts:
         - asset: assets/google_fonts/Atkinson_Hyperlegible_Next/AtkinsonHyperlegibleNext-Regular.ttf

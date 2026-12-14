@@ -99,6 +99,8 @@ Future<void> appRunner(List<String> args) async {
       YaruWindowTitleBar.ensureInitialized(),
     stows.locale.waitUntilRead(),
     stows.mnoteProxyMode.waitUntilRead(),
+    stows.mnoteClockStyle.waitUntilRead(),
+    stows.mnoteClockSlot.waitUntilRead(),
     stows.mnoteUpdateMode.waitUntilRead(),
     stows.mnoteUpdateLastCheck.waitUntilRead(),
     stows.mnoteProxyManual.waitUntilRead(),
@@ -152,6 +154,9 @@ Future<void> appRunner(List<String> args) async {
       yield LicenseEntryWithLineBreaks(const ['google_fonts'], license);
     }
     // mNote offline dictionaries.
+    yield LicenseEntryWithLineBreaks(const [
+      'DSEG（阅读时钟字体）',
+    ], await rootBundle.loadString('assets/fonts/dseg/DSEG-LICENSE.txt'));
     yield LicenseEntryWithLineBreaks(
       const ['ECDICT（英汉词典数据）'],
       'ECDICT — https://github.com/skywind3000/ECDICT\n\n${await rootBundle.loadString('assets/dict/LICENSE-ECDICT.txt')}',

@@ -5,12 +5,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/mnote/bookshelf/bookshelf_page.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
+import 'package:saber/mnote/stats/floating_clock.dart';
 import 'package:saber/mnote/stats/reading_log.dart';
 import 'package:saber/mnote/stats/reading_session.dart';
-import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/store/study_store.dart';
 import 'package:saber/mnote/theme/mnote_theme.dart';
 
@@ -146,7 +147,16 @@ void main() {
     });
   });
 
-  testWidgets('the clock shows the time and 本次 / 已暂停', (tester) async {
+  testWidgets('floating clock: time, 本次 / 已暂停, styles, docking, opacity', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() {
+      stows.mnoteClockStyle.value = 0;
+      stows.mnoteClockSlot.value = 0;
+    });
     var t = DateTime(2026, 12, 14, 9, 5, 0);
     final dir = Directory.systemTemp.createTempSync('mnote_clock');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -156,28 +166,121 @@ void main() {
       now: () => t,
     );
     addTearDown(s.dispose);
+    var taps = 0;
+    var immersive = false;
+    late StateSetter setOuter;
     await tester.pumpWidget(
       MaterialApp(
         home: MnoteThemed(
           child: Scaffold(
-            body: Center(
-              child: ReadingClock(session: s, onTap: () {}, now: () => t),
+            body: StatefulBuilder(
+              builder: (context, set) {
+                setOuter = set;
+                return SizedBox(
+                  width: 1200,
+                  height: 740,
+                  child: FloatingReadingClock(
+                    session: s,
+                    onTap: () => taps++,
+                    immersive: immersive,
+                    night: false,
+                    now: () => t,
+                  ),
+                );
+              },
             ),
           ),
         ),
       ),
     );
+    const area = Size(1200, 740);
+
+    // Time, session, paused.
     t = t.add(const Duration(minutes: 3, seconds: 4));
     s.setPaused(PauseReason.covered, true);
     await tester.pump();
     expect(find.text('09:08'), findsOneWidget);
-    expect(find.text('已暂停 03:04'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('clock-label'))).data,
+      '已暂停',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('clock-session'))).data,
+      '03:04',
+    );
     s.setPaused(PauseReason.covered, false);
     t = t.add(const Duration(seconds: 6));
-    s.setPaused(PauseReason.background, true);
-    s.setPaused(PauseReason.background, false);
     await tester.pump();
-    expect(find.text('本次 03:10'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('clock-label'))).data,
+      '本次',
+    );
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('clock-session'))).data,
+      '03:10',
+    );
+
+    // Default: liquid-crystal face, docked bottom-right, 0.85 opaque; 0.70 when immersive.
+    expect(find.byKey(const ValueKey('clock-lcd')), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('reading-clock'))),
+      FloatingReadingClock.slotOffset(ClockSlot.bottomRight, area),
+    );
+    expect(
+      tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
+      0.85,
+    );
+    setOuter(() => immersive = true);
+    await tester.pump();
+    expect(
+      tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity,
+      0.70,
+    );
+
+    // Tap: statistics.
+    await tester.tap(find.byKey(const ValueKey('reading-clock')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(taps, 1);
+
+    // Long press: switch to floating digits (remembered).
+    await tester.longPress(find.byKey(const ValueKey('reading-clock')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('浮动数字'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('clock-digits')), findsOneWidget);
+    expect(stows.mnoteClockStyle.value, ClockStyle.digits.index);
+
+    // Drag towards the top-left: docks there (remembered).
+    final from = tester.getCenter(find.byKey(const ValueKey('reading-clock')));
+    final g = await tester.startGesture(from);
+    await g.moveBy(const Offset(-40, -40));
+    await tester.pump();
+    await g.moveBy(const Offset(-900, -560));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('clock-slot-topLeft')),
+      findsOneWidget,
+      reason: 'slots shown while dragging',
+    );
+    await g.up();
+    await tester.pumpAndSettle();
+    expect(stows.mnoteClockSlot.value, ClockSlot.topLeft.index);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('reading-clock'))),
+      FloatingReadingClock.slotOffset(ClockSlot.topLeft, area),
+    );
+    expect(find.byKey(const ValueKey('clock-slot-topLeft')), findsNothing);
+
+    // Long press → 回到右下角.
+    await tester.longPress(find.byKey(const ValueKey('reading-clock')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('回到右下角'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('reading-clock'))),
+      FloatingReadingClock.slotOffset(ClockSlot.bottomRight, area),
+    );
+
     // (writes started on the test clock are not awaited here)
     unawaited(s.close());
     await tester.pump();
@@ -263,7 +366,10 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.textContaining('本次 '), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.byKey(const ValueKey('clock-label'))).data,
+          '本次',
+        );
         expect(session.running, isTrue);
 
         // A dialog over the reader: still reading.
