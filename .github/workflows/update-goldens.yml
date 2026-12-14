@@ -1,0 +1,43 @@
+name: Update goldens
+
+# Manually regenerates golden images in the same container as "Run tests"
+# (fonts and rendering must match). Uploads the changed images as an
+# artifact; review them and commit by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: Test files to update (space separated)
+        required: true
+        default: test/home_theme_test.dart test/login_golden_test.dart
+
+jobs:
+  update-goldens:
+    runs-on: ubuntu-latest
+    container: ghcr.io/saber-notes/saber_test_env:latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - uses: adil192/setup-flutter-submodule@v3
+        with:
+          flutter-path: submodules/flutter
+      - run: flutter config --no-cli-animations
+      - run: flutter pub get
+      - name: Download Apple fonts
+        run: dart run golden_screenshot:download_apple_fonts
+      - name: Update goldens
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: flutter test --no-pub --update-goldens $TESTS
+      - name: List changed images
+        run: git status --porcelain -- test/ | tee changed.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: updated-goldens
+          path: |
+            changed.txt
+            test/**/goldens/*.png
+          if-no-files-found: error
