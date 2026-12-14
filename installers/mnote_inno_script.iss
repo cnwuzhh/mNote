@@ -2,7 +2,7 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES!
 
 #define MyAppName "mNote"
-#define MyAppVersion "0.9.4"
+#define MyAppVersion "0.9.5"
 #define MyAppPublisher "cnwuzhh (based on Saber by Adil Hanney)"
 #define MyAppURL "https://github.com/cnwuzhh/mNote"
 #define MyAppExeName "mnote.exe"
