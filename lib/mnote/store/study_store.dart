@@ -11,12 +11,16 @@ import 'package:saber/mnote/store/atomic_file.dart';
 
 /// Local persistence for study sets.
 ///
-/// Layout under [rootDir]:
+/// Layout under [rootDir] (`<Saber data folder>/.mnote`):
 /// ```
-/// sets/<setId>/set.json        study set, docs and cards
-/// sets/<setId>/docs/<file>.pdf imported documents (copied in)
+/// sets/<setId>/set.json             study set, docs, cards and AI notes
+/// sets/<setId>/docs/<file>.pdf      imported documents (copied in)
+/// sets/<setId>/ink/<docId>.ink.bson handwriting
+/// sets/<setId>/images/<file>        region captures (box-select cards)
+/// sets/<setId>/reading.json         reading log
 /// ```
-/// Everything stays on the device; sync is a later milestone.
+/// Every file written or deleted under `sets/` is passed to [StoreSync]
+/// (Nextcloud, end-to-end encrypted, when logged in); see AGENTS.md.
 class StudyStore extends ChangeNotifier {
   new _(this.rootDir);
 
