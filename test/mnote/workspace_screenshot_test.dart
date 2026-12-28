@@ -8,12 +8,14 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/mnote/bookshelf/bookshelf_page.dart';
 import 'package:saber/mnote/dict/dict_file.dart';
 import 'package:saber/mnote/dict/dictionary.dart';
 import 'package:saber/mnote/ink/ink_document.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/pdf_geometry.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
+import 'package:saber/mnote/search/search_panel.dart';
 import 'package:saber/mnote/stats/floating_clock.dart';
 import 'package:saber/mnote/stats/reading_log.dart';
 import 'package:saber/mnote/stats/reading_stats_ui.dart';
@@ -56,8 +58,19 @@ void main() {
     'set-stats',
     'clock-c',
     'clock-c-night',
+    'clock-hidden',
+    'search',
+    'search-night',
+    'search-recent',
+    'search-set',
+    'search-none',
+    'search-setpage',
   ]) {
-    final night = variant == 'night' || variant == 'clock-c-night';
+    final night =
+        variant == 'night' ||
+        variant == 'clock-c-night' ||
+        variant == 'search-night';
+    final searching = variant.startsWith('search');
     testWidgets(
       'workspace screenshot $variant',
       skip: Platform.environment['MNOTE_SCREENSHOTS'] != '1',
@@ -70,6 +83,7 @@ void main() {
         late StudyStore store;
         late StudySet set;
         late StudyDoc doc;
+        StudyDoc? doc2, doc3;
         await tester.runAsync(() async {
           const noto = '/usr/share/fonts/opentype/noto';
           final flutterRoot =
@@ -101,6 +115,21 @@ void main() {
             'test/samples/usecases/arxiv-2610.18579v1.pdf',
             pageCount: 33,
           );
+          if (searching) {
+            // Two more papers in the set (copies of the same file).
+            doc2 = await store.importPdf(
+              set,
+              'test/samples/usecases/arxiv-2610.18579v1.pdf',
+              pageCount: 33,
+            );
+            doc2!.title = 'ReAct: Synergizing Reasoning and Acting';
+            doc3 = await store.importPdf(
+              set,
+              'test/samples/usecases/arxiv-2610.18579v1.pdf',
+              pageCount: 33,
+            );
+            doc3!.title = 'Reflexion: Language Agents';
+          }
         });
         // A deferred save may still be writing into it; never fail the test on
         // cleaning up a temp folder.
@@ -302,6 +331,14 @@ void main() {
         await tester.runAsync(() => ink.save(store.inkFile(set, doc)));
         await tester.runAsync(() => pdf.dispose());
 
+        stows.mnoteClockVisible.value = variant != 'clock-hidden';
+        stows.mnoteRecentSearches.value = [
+          'System One',
+          'sub-goal',
+          'ReAct',
+          '决策失败',
+        ];
+        SearchPanel.debounce = Duration.zero;
         stows.mnoteClockStyle.value = variant.startsWith('clock-c')
             ? ClockStyle.digits.index
             : ClockStyle.lcd.index;
@@ -316,9 +353,11 @@ void main() {
                 fontFamily: 'Roboto',
               ),
             ),
-            home: MnoteThemed(
-              child: WorkspacePage(store: store, set: set, doc: doc),
-            ),
+            home: variant == 'search-setpage'
+                ? StudySetPage(store: store, set: set)
+                : MnoteThemed(
+                    child: WorkspacePage(store: store, set: set, doc: doc),
+                  ),
           ),
         );
         for (var i = 0; i < 40; i++) {
@@ -346,6 +385,45 @@ void main() {
           await frames();
         }
 
+        Future<void> query(String q) async {
+          await tester.enterText(find.byKey(const ValueKey('search-field')), q);
+          FocusManager.instance.primaryFocus?.unfocus();
+          await frames(4);
+          for (
+            var i = 0;
+            i < 200 &&
+                find
+                    .byKey(const ValueKey('search-progress'))
+                    .evaluate()
+                    .isNotEmpty;
+            i++
+          ) {
+            await frames(1);
+          }
+          await frames(6);
+        }
+
+        if (variant == 'search-setpage') {
+          await tester.tap(find.byKey(const ValueKey('btn-set-search')));
+          await frames(4);
+          await query('sub-goal');
+        } else if (searching) {
+          await tester.tap(find.byKey(const ValueKey('btn-search')));
+          await frames(4);
+          if (variant == 'search-recent') {
+            FocusManager.instance.primaryFocus?.unfocus();
+            await frames(4);
+          } else if (variant == 'search-none') {
+            await query('zebrafish');
+          } else if (variant == 'search-set') {
+            await tester.tap(find.byKey(const ValueKey('search-scope-set')));
+            await query('sub-goal');
+          } else {
+            await query('System One');
+            await tester.tap(find.byKey(const ValueKey('search-next')));
+            await frames(8);
+          }
+        }
         if (variant == 'stats') {
           await tester.tap(find.byKey(const ValueKey('reading-clock')));
           await frames(10);
@@ -454,6 +532,8 @@ void main() {
         await expectLater(
           variant == 'set-stats'
               ? find.byType(SetReadingStatsPage)
+              : variant == 'search-setpage'
+              ? find.byType(StudySetPage)
               : variant == 'stats'
               ? find.byType(MaterialApp) // the sheet is above the reader
               : find.byType(WorkspacePage),
@@ -461,6 +541,7 @@ void main() {
         );
         mnoteReadingTheme.value = ReadingTheme.day;
         stows.mnoteClockStyle.value = 0;
+        stows.mnoteClockVisible.value = true;
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 2));
       },

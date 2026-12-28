@@ -24,12 +24,16 @@ class FloatingReadingClock extends StatefulWidget {
     required this.onTap,
     required this.immersive,
     required this.night,
+    this.onHidden,
     this.now = DateTime.now,
   });
 
   final ReadingSession session;
   final VoidCallback onTap;
   final bool immersive, night;
+
+  /// Called after 「隐藏时钟」 (e.g. to say how to bring it back).
+  final VoidCallback? onHidden;
   final DateTime Function() now;
 
   static const width = 164.0, height = 72.0;
@@ -145,6 +149,11 @@ class _FloatingReadingClockState extends State<FloatingReadingClock> {
           value: 'stats',
           child: Text('阅读统计'),
         ),
+        const PopupMenuItem(
+          key: ValueKey('clock-hide'),
+          value: 'hide',
+          child: Text('隐藏时钟'),
+        ),
       ],
     );
     switch (choice) {
@@ -156,6 +165,9 @@ class _FloatingReadingClockState extends State<FloatingReadingClock> {
         stows.mnoteClockSlot.value = ClockSlot.bottomRight.index;
       case 'stats':
         widget.onTap();
+      case 'hide':
+        stows.mnoteClockVisible.value = false;
+        widget.onHidden?.call();
     }
   }
 

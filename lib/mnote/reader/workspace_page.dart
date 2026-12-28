@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/prefs.dart';
 import 'package:saber/mnote/ai/ai_client.dart';
 import 'package:saber/mnote/ai/ai_config.dart';
 import 'package:saber/mnote/ai/ai_prompts.dart';
@@ -25,9 +26,11 @@ import 'package:saber/mnote/reader/excerpt_menu.dart';
 import 'package:saber/mnote/reader/link_preview.dart';
 import 'package:saber/mnote/reader/mode_toolbar.dart';
 import 'package:saber/mnote/reader/pdf_geometry.dart';
-import 'package:saber/mnote/reader/reader_search.dart';
 import 'package:saber/mnote/reader/side_panels.dart';
 import 'package:saber/mnote/reader/source_sheet.dart';
+import 'package:saber/mnote/search/search_panel.dart';
+import 'package:saber/mnote/search/search_session.dart';
+import 'package:saber/mnote/search/text_search.dart';
 import 'package:saber/mnote/stats/floating_clock.dart';
 import 'package:saber/mnote/stats/reading_session.dart';
 import 'package:saber/mnote/stats/reading_stats_ui.dart';
@@ -37,6 +40,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 const _railWidth = edgeRailWidth;
 const _cardsPanelWidth = 330.0;
+const _searchPanelWidth = 340.0;
 
 /// Study workspace, layout v2 (design/layout-v2, option D):
 /// * reading (excerpt / handwrite): the PDF fills the width; a narrow edge
@@ -51,11 +55,19 @@ class WorkspacePage extends StatefulWidget {
     required this.store,
     required this.set,
     required this.doc,
+    this.jump,
+    this.origin,
   });
 
   final StudyStore store;
   final StudySet set;
   final StudyDoc doc;
+
+  /// Opened from a search result: where to go once the page is shown.
+  final SearchJump? jump;
+
+  /// Opened from a search result in another reader: 「返回」 goes back there.
+  final SearchOrigin? origin;
 
   @override
   State<WorkspacePage> createState() => _WorkspacePageState();
@@ -64,8 +76,15 @@ class WorkspacePage extends StatefulWidget {
 class _WorkspacePageState extends State<WorkspacePage>
     with WidgetsBindingObserver {
   final controller = PdfViewerController();
-  late final searcher = PdfTextSearcher(controller);
-  VoidCallback? _removeSearchListener;
+
+  /// Open search panel (design search-v1, direction 1), or null.
+  SearchSession? search;
+  late final _textSource = PdfTextSource(
+    store,
+    set,
+    openDocId: widget.doc.id,
+    openDocument: () => controller.isReady ? controller.document : null,
+  );
 
   WorkMode mode = WorkMode.excerpt;
   ExcerptColor color = ExcerptColor.definition;
@@ -104,6 +123,305 @@ class _WorkspacePageState extends State<WorkspacePage>
       !TickerMode.valuesOf(context).enabled,
     );
   }
+
+  void _onClockVisibility() {
+    if (mounted) setState(() {});
+  }
+
+  void _clockHidden() {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          key: const ValueKey('clock-hidden-hint'),
+          behavior: SnackBarBehavior.floating,
+          margin: _snackMargin,
+          content: const Text('时钟已隐藏，照常记录阅读时间。可在 设置 → 阅读 里重新显示'),
+          persist: false,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: '撤销',
+            onPressed: () => stows.mnoteClockVisible.value = true,
+          ),
+        ),
+      );
+  }
+
+  // ---------------- search ----------------
+
+  /// The page sliding left for the search panel, while it does.
+  Future<void>? _sliding;
+
+  void _openSearch({String query = '', SearchScope? scope}) {
+    var s = search;
+    if (s == null) {
+      if (panel == 'map') panel = null;
+      if (panel == 'cards') panel = null; // the page stays slid
+      s = search =
+          SearchSession(
+              set: set,
+              source: _textSource,
+              docId: doc.id,
+              scope: scope ?? SearchScope.doc,
+            )
+            ..onCurrent = _showHit
+            ..addListener(_onSearchChanged);
+      setState(() {});
+      _sliding = _slideForCards(width: _searchPanelWidth);
+    } else if (scope != null) {
+      s.scope = scope;
+    }
+    if (query.isNotEmpty) s.search(query);
+  }
+
+  /// Closes the panel without sliding the page back (another overlay takes
+  /// its place).
+  void _dropSearch() {
+    search?.dispose();
+    search = null;
+    _repaintPages();
+  }
+
+  void _closeSearch() {
+    _dropSearch();
+    _slideBack();
+  }
+
+  void _onSearchChanged() {
+    if (mounted) _repaintPages();
+  }
+
+  /// Where a hit is on its page (null until the page's text is read).
+  List<PageRect>? _hitRects(TextHit h) {
+    if (h.rects != null) return h.rects;
+    final t = _textSource.structured(doc.id, h.page);
+    if (t == null) return null;
+    return h.rects = lineRectsForRanges([
+      PdfPageTextRange(pageText: t, start: h.start, end: h.end),
+    ]);
+  }
+
+  /// Scrolls (without zooming) so that the hit is in view, left of the
+  /// search panel.
+  Future<void> _showHit(TextHit hit) async {
+    // Let the page finish sliding left for the panel first.
+    await _sliding;
+    if (!mounted || !hasPageLayout(controller)) return;
+    final rects = _hitRects(hit);
+    final box = readerKey.currentContext?.findRenderObject() as RenderBox?;
+    if (rects == null || rects.isEmpty || box == null) {
+      await controller.goToPage(pageNumber: hit.page);
+      _repaintPages();
+      return;
+    }
+    final r = controller.calcRectForRectInsidePage(
+      pageNumber: hit.page,
+      rect: rects.first.toPdfRect(),
+    );
+    final at = Rect.fromPoints(
+      controller.documentToLocal(r.topLeft),
+      controller.documentToLocal(r.bottomRight),
+    );
+    final viewH = box.size.height;
+    final right = box.size.width - (search != null ? _searchPanelWidth : 0);
+    var dx = 0.0, dy = 0.0;
+    if (at.top < viewH * 0.12 || at.bottom > viewH * 0.78) {
+      dy = viewH * 0.4 - at.center.dy;
+    }
+    if (at.left < 16) {
+      dx = 16 - at.left;
+    } else if (at.right > right - 16) {
+      dx = right - 16 - at.right;
+    }
+    if (dx != 0 || dy != 0) {
+      await controller.goTo(
+        Matrix4.translationValues(dx, dy, 0)..multiply(controller.value),
+        duration: const Duration(milliseconds: 260),
+      );
+    }
+    _repaintPages();
+  }
+
+  void _paintSearchHits(ui.Canvas canvas, Rect pageRect, PdfPage page) {
+    final s = search;
+    if (s == null) return;
+    final dark = MnotePalette.of(context).dark;
+    final cur = s.currentHit;
+    for (final h in s.hereText) {
+      if (h.page != page.pageNumber) continue;
+      final rects = _hitRects(h);
+      if (rects == null) continue;
+      final isCur = identical(h, cur);
+      for (final r in rects) {
+        final rect = r
+            .toPdfRect()
+            .toRectInDocument(page: page, pageRect: pageRect)
+            .inflate(1.5);
+        final rr = RRect.fromRectAndRadius(rect, const Radius.circular(2));
+        canvas.drawRRect(
+          rr,
+          Paint()..color = searchHitFill(dark: dark, current: isCur),
+        );
+        if (isCur) {
+          canvas.drawRRect(
+            rr,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.6
+              ..color = MnotePalette.of(context).accent,
+          );
+        }
+      }
+    }
+  }
+
+  void _onTextResult(TextHit h) {
+    if (h.docId == doc.id) {
+      search?.select(h);
+      return;
+    }
+    _openElsewhere(
+      SearchJump(
+        query: search!.query,
+        scope: SearchScope.set,
+        docId: h.docId,
+        page: h.page,
+        start: h.start,
+      ),
+    );
+  }
+
+  void _onNoteResult(NoteHit n) {
+    if (n.docId != doc.id) {
+      _openElsewhere(
+        SearchJump(
+          query: search!.query,
+          scope: SearchScope.set,
+          docId: n.docId,
+          page: n.page,
+          cardId: n.card?.id,
+          noteId: n.note?.id,
+        ),
+      );
+      return;
+    }
+    final c = n.card;
+    if (c != null) {
+      _jumpTo(c);
+    } else if (n.note != null) {
+      _goToNote(n.note!);
+    }
+  }
+
+  Future<void> _goToNote(AiNote n) async {
+    if (!hasPageLayout(controller) || n.rects.isEmpty) return;
+    await controller.goToRectInsidePage(
+      pageNumber: n.rects.first.page,
+      rect: n.rects.first.toPdfRect(),
+      anchor: PdfPageAnchor.center,
+    );
+    _repaintPages();
+  }
+
+  /// Opens another document of the set at a search result. From a reader
+  /// that was itself opened from a search, the jump replaces it (one
+  /// 「返回」 leads back to where the search started).
+  void _openElsewhere(SearchJump j) {
+    final o = widget.origin;
+    if (o != null && o.docId == j.docId) {
+      Navigator.of(context).pop();
+      o.jump(j);
+      return;
+    }
+    final target = set.docs.where((d) => d.id == j.docId).firstOrNull;
+    if (target == null) return;
+    final here = controller.pageNumber ?? doc.lastPage;
+    final origin =
+        o ??
+        SearchOrigin(
+          docId: doc.id,
+          label: '返回 ${_shortTitle(doc.title)} 第 $here 页',
+          jump: (j) => _applyJump(j),
+        );
+    final route = MaterialPageRoute<void>(
+      builder: (_) => MnoteThemed(
+        child: WorkspacePage(
+          store: store,
+          set: set,
+          doc: target,
+          jump: j,
+          origin: origin,
+        ),
+      ),
+    );
+    if (o != null) {
+      Navigator.of(context).pushReplacement(route);
+    } else {
+      Navigator.of(context).push(route);
+    }
+  }
+
+  static String _shortTitle(String t) {
+    final cut = t.indexOf(':');
+    final s = cut > 8 ? t.substring(0, cut) : t;
+    return s.length > 24 ? '${s.substring(0, 24)}…' : s;
+  }
+
+  /// Shows a search result in this document (search panel open on it).
+  Future<void> _applyJump(SearchJump j) async {
+    if (!mounted) return;
+    final s = search;
+    if (s == null || s.query != j.query || s.scope != j.scope) {
+      if (j.start != null) {
+        _openSearch(scope: j.scope);
+        search!.want = (j.page, j.start!);
+        await search!.search(j.query);
+      } else {
+        _openSearch(query: j.query, scope: j.scope);
+      }
+    } else if (j.start != null) {
+      final h = s.hereText
+          .where((h) => h.page == j.page && h.start == j.start)
+          .firstOrNull;
+      if (h != null) s.select(h);
+    }
+    final card = set.cards.where((c) => c.id == j.cardId).firstOrNull;
+    if (card != null) {
+      await _jumpTo(card);
+      return;
+    }
+    final note = set.aiNotes.where((n) => n.id == j.noteId).firstOrNull;
+    if (note != null) await _goToNote(note);
+  }
+
+  Widget _searchReturnChip(MnotePalette p) => Positioned(
+    left: 16,
+    top: 12,
+    child: Material(
+      color: p.ink,
+      borderRadius: BorderRadius.circular(20),
+      elevation: 6,
+      child: InkWell(
+        key: const ValueKey('btn-search-return'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => Navigator.of(context).maybePop(),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 9, 16, 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.undo, size: 16, color: p.paper),
+              const SizedBox(width: 6),
+              Text(
+                widget.origin!.label,
+                style: TextStyle(fontSize: 14, color: p.paper),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Future<void> _showReadingStats() async {
     final log = await store.readingLog(set);
@@ -155,7 +473,6 @@ class _WorkspacePageState extends State<WorkspacePage>
   /// Where to go back to after following a link, and that page number.
   (Matrix4, int)? returnTo;
   Iterable<AiNote> get docNotes => set.aiNotes.where((n) => n.docId == doc.id);
-  var searchOpen = false;
 
   String? selectedId;
   String? flashNodeId;
@@ -191,9 +508,11 @@ class _WorkspacePageState extends State<WorkspacePage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     controller.addListener(_onViewChanged);
-    _removeSearchListener = searcher.addListener(_onViewChanged);
+    stows.mnoteClockVisible.addListener(_onClockVisibility);
     doc.lastOpened = DateTime.now();
-    store.touch(set);
+    // After this frame: the set page below listens to the store, and must
+    // not be marked for rebuilding while this page is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => store.touch(set));
     store.saveError.addListener(_onSaveError);
     aiConfigStore.load().then((c) {
       if (mounted) setState(() => aiConfig = c);
@@ -241,8 +560,8 @@ class _WorkspacePageState extends State<WorkspacePage>
     session.close().whenComplete(session.dispose);
     WidgetsBinding.instance.removeObserver(this);
     controller.removeListener(_onViewChanged);
-    _removeSearchListener?.call();
-    searcher.dispose();
+    search?.dispose();
+    stows.mnoteClockVisible.removeListener(_onClockVisibility);
     _addedTimer?.cancel();
     store.saveError.removeListener(_onSaveError);
     ink?.history.removeListener(_onViewChanged);
@@ -265,7 +584,7 @@ class _WorkspacePageState extends State<WorkspacePage>
           panel != null ||
           openNoteId != null ||
           linkPreview != null ||
-          searchOpen ||
+          search != null ||
           lassoSel != null;
       if (a - y > 48) {
         // Content moved up: reading on. Hide the bars.
@@ -296,6 +615,8 @@ class _WorkspacePageState extends State<WorkspacePage>
     final initial = doc.lastPage.clamp(1, document.pages.length);
     if (initial > 1)
       await c.goToPage(pageNumber: initial, duration: Duration.zero);
+    final j = widget.jump;
+    if (j != null) unawaited(_applyJump(j));
     try {
       _refsPage = findReferencesPage(document);
       final o = await document.loadOutline();
@@ -801,7 +1122,8 @@ class _WorkspacePageState extends State<WorkspacePage>
   }
 
   void _setMode(WorkMode m) {
-    if (panel == 'cards') _slideBack();
+    if (search != null) _dropSearch();
+    if (panel == 'cards' || _shiftedBy > 0) _slideBack();
     setState(() {
       immersive = false;
       mode = m;
@@ -916,13 +1238,14 @@ class _WorkspacePageState extends State<WorkspacePage>
   /// readable next to it; closing slides it back.
   void _setPanel(String? v) {
     final was = panel;
+    if (v != null && search != null) _dropSearch();
     setState(() => panel = v);
     if (v == 'cards' && was != 'cards') _slideForCards();
-    if (was == 'cards' && v != 'cards') _slideBack();
+    if (v != 'cards' && _shiftedBy > 0) _slideBack();
   }
 
-  Future<void> _slideForCards() async {
-    if (!hasPageLayout(controller)) return;
+  Future<void> _slideForCards({double width = _cardsPanelWidth}) async {
+    if (_shiftedBy > 0 || !hasPageLayout(controller)) return;
     final box = readerKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final pageNo = (controller.pageNumber ?? 1).clamp(1, controller.pageCount);
@@ -931,7 +1254,7 @@ class _WorkspacePageState extends State<WorkspacePage>
     final right = controller.documentToLocal(pr.topRight).dx;
     // Text of a two-column paper ends about 10% before the page edge.
     final textRight = left + (right - left) * 0.9;
-    final panelLeft = box.size.width - _cardsPanelWidth;
+    final panelLeft = box.size.width - width;
     final dx = textRight - panelLeft + 12;
     if (dx <= 0) return;
     setState(() => _shiftedBy = dx);
@@ -1744,6 +2067,14 @@ class _WorkspacePageState extends State<WorkspacePage>
               style: TextStyle(fontSize: 14, color: p.ink2),
             ),
             const SizedBox(width: 8),
+            // The clock opens the statistics; without it, this button does.
+            if (!stows.mnoteClockVisible.value)
+              IconButton(
+                key: const ValueKey('btn-doc-stats'),
+                tooltip: '阅读统计',
+                icon: Icon(Icons.insights_outlined, color: p.ink2),
+                onPressed: _showReadingStats,
+              ),
             IconButton(
               key: const ValueKey('btn-outline'),
               tooltip: '目录',
@@ -1753,11 +2084,11 @@ class _WorkspacePageState extends State<WorkspacePage>
             IconButton(
               key: const ValueKey('btn-search'),
               tooltip: '搜索',
-              icon: Icon(Icons.search, color: searchOpen ? p.accent : p.ink2),
-              onPressed: () => setState(() {
-                searchOpen = !searchOpen;
-                if (!searchOpen) searcher.resetTextSearch();
-              }),
+              icon: Icon(
+                Icons.search,
+                color: search != null ? p.accent : p.ink2,
+              ),
+              onPressed: () => search != null ? _closeSearch() : _openSearch(),
             ),
             if (docNotes.isNotEmpty)
               IconButton(
@@ -1883,10 +2214,7 @@ class _WorkspacePageState extends State<WorkspacePage>
                             mode == WorkMode.excerpt && tool != ExcerptTool.box,
                       ),
                       buildContextMenu: _buildMenu,
-                      pagePaintCallbacks: [
-                        _paintHighlights,
-                        searcher.pageTextMatchPaintCallback,
-                      ],
+                      pagePaintCallbacks: [_paintHighlights, _paintSearchHits],
                       onViewerReady: _onViewerReady,
                       onPageChanged: _onPageChanged,
                     ),
@@ -1939,24 +2267,12 @@ class _WorkspacePageState extends State<WorkspacePage>
                   ),
                 ),
 
-              if (searchOpen && reading)
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  width: 360,
-                  child: ReaderSearchPanel(
-                    searcher: searcher,
-                    onClose: () => setState(() {
-                      searchOpen = false;
-                      searcher.resetTextSearch();
-                    }),
-                  ),
-                ),
               if (added != null && reading) _addedChip(p, viewW),
               if (reading && !hideAiMarks) ..._aiMarkers(p),
               if (reading && openNoteId != null) ..._aiPanel(p, viewW, h),
               if (reading && linkPreview != null) ..._linkPopover(p, viewW, h),
               if (reading && returnTo != null) _returnPill(p),
+              if (widget.origin != null) _searchReturnChip(p),
               // Remembers where the finger went down (to place link previews);
               // in immersive mode a tap (no drag) brings the bars back.
               Positioned.fill(
@@ -2031,7 +2347,7 @@ class _WorkspacePageState extends State<WorkspacePage>
           ),
 
         // ---- floating reading clock (drag to dock, tap for statistics) ----
-        if (reading)
+        if (reading && stows.mnoteClockVisible.value)
           Positioned(
             left: 0,
             top: 0,
@@ -2040,8 +2356,26 @@ class _WorkspacePageState extends State<WorkspacePage>
             child: FloatingReadingClock(
               session: readingSession,
               onTap: _showReadingStats,
+              onHidden: _clockHidden,
               immersive: immersive,
               night: mnoteReadingTheme.value == ReadingTheme.night,
+            ),
+          ),
+
+        // ---- search panel (same place as the cards overlay) ----
+        if (reading && search != null)
+          Positioned(
+            right: railHidden ? 0 : _railWidth,
+            top: 0,
+            bottom: 0,
+            width: _searchPanelWidth,
+            child: SearchPanel(
+              key: ObjectKey(search),
+              session: search!,
+              autofocus: widget.jump == null,
+              onText: _onTextResult,
+              onNote: _onNoteResult,
+              onClose: _closeSearch,
             ),
           ),
 

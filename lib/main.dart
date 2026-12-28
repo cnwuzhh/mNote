@@ -101,6 +101,8 @@ Future<void> appRunner(List<String> args) async {
     stows.mnoteProxyMode.waitUntilRead(),
     stows.mnoteClockStyle.waitUntilRead(),
     stows.mnoteClockSlot.waitUntilRead(),
+    stows.mnoteClockVisible.waitUntilRead(),
+    stows.mnoteRecentSearches.waitUntilRead(),
     stows.mnoteUpdateMode.waitUntilRead(),
     stows.mnoteUpdateLastCheck.waitUntilRead(),
     stows.mnoteProxyManual.waitUntilRead(),

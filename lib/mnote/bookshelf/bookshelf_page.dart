@@ -10,6 +10,8 @@ import 'package:saber/mnote/import/arxiv.dart';
 import 'package:saber/mnote/import/url_import.dart';
 import 'package:saber/mnote/model/models.dart';
 import 'package:saber/mnote/reader/workspace_page.dart';
+import 'package:saber/mnote/search/search_panel.dart';
+import 'package:saber/mnote/search/search_session.dart';
 import 'package:saber/mnote/stats/reading_stats_ui.dart';
 import 'package:saber/mnote/store/study_store.dart';
 import 'package:saber/mnote/theme/mnote_theme.dart';
@@ -368,11 +370,52 @@ class _SetRow extends StatelessWidget {
 }
 
 /// A study set: its documents and an import button.
-class StudySetPage extends StatelessWidget {
+class StudySetPage extends StatefulWidget {
   const new({super.key, required this.store, required this.set});
 
   final StudyStore store;
   final StudySet set;
+
+  @override
+  State<StudySetPage> createState() => _StudySetPageState();
+}
+
+class _StudySetPageState extends State<StudySetPage> {
+  StudyStore get store => widget.store;
+  StudySet get set => widget.set;
+
+  /// Search over the whole set (side panel), or null.
+  SearchSession? search;
+
+  @override
+  void dispose() {
+    search?.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() => setState(() {
+    if (search != null) {
+      search!.dispose();
+      search = null;
+    } else {
+      search = SearchSession(set: set, source: PdfTextSource(store, set))
+        ..addListener(() {
+          if (mounted) setState(() {});
+        });
+    }
+  });
+
+  void _openAt(SearchJump j) {
+    final d = set.docs.where((d) => d.id == j.docId).firstOrNull;
+    if (d == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MnoteThemed(
+          child: WorkspacePage(store: store, set: set, doc: d, jump: j),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -390,6 +433,20 @@ class StudySetPage extends StatelessWidget {
                   style: serifStyle(p.ink, size: 20, weight: FontWeight.w600),
                 ),
                 actions: [
+                  IconButton(
+                    key: const ValueKey('btn-set-search'),
+                    tooltip: '搜索本学习集',
+                    style: search == null
+                        ? null
+                        : IconButton.styleFrom(
+                            backgroundColor: p.accent.withValues(alpha: 0.12),
+                          ),
+                    icon: Icon(
+                      Icons.search,
+                      color: search == null ? null : p.accent,
+                    ),
+                    onPressed: _toggleSearch,
+                  ),
                   IconButton(
                     tooltip: '重命名',
                     icon: const Icon(Icons.edit_outlined),
@@ -452,83 +509,138 @@ class StudySetPage extends StatelessWidget {
                   const SizedBox(width: 8),
                 ],
               ),
-              floatingActionButton: FloatingActionButton.extended(
-                key: const ValueKey('btn-import-pdf'),
-                backgroundColor: p.accent,
-                foregroundColor: Colors.white,
-                onPressed: () => _chooseImport(context),
-                icon: const Icon(Icons.upload_file),
-                label: const Text('导入 PDF'),
-              ),
-              body: set.docs.isEmpty
-                  ? Center(
-                      child: Text(
-                        '点右下角「导入 PDF」添加文档',
-                        style: TextStyle(fontSize: 15, color: p.ink3),
-                      ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.all(24),
-                      children: [
-                        Text(
-                          '${set.docs.length} 份文档，脑图「${set.name}」共 ${set.mapCards.length} 张卡片',
-                          style: TextStyle(fontSize: 14, color: p.ink3),
-                        ),
-                        const SizedBox(height: 12),
-                        for (final d in set.docs)
-                          Card(
-                            color: p.paper,
-                            elevation: 0,
-                            child: ListTile(
-                              key: ValueKey('doc-${d.id}'),
-                              leading: Icon(
-                                Icons.picture_as_pdf_outlined,
-                                color: p.accent,
-                              ),
-                              title: Text(
-                                d.title,
-                                style: serifStyle(
-                                  p.ink,
-                                  size: 16,
-                                  weight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                '${d.pageCount == 0 ? '' : '${d.pageCount} 页，'}已读 ${(d.progress * 100).round()}%，'
-                                '${set.cards.where((c) => c.docId == d.id && !c.highlightOnly).length} 张卡片'
-                                '${d.sourceUrl == null ? '' : '\n来自 ${_shortSource(d.sourceUrl!)}'}',
-                                key: ValueKey('doc-subtitle-${d.id}'),
-                                style: TextStyle(color: p.ink3),
-                              ),
-                              isThreeLine: d.sourceUrl != null,
-                              // Long-press to rename (e.g. a title taken from a link).
-                              onLongPress: () => _docMenu(context, d),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  IconButton(
-                                    key: ValueKey('doc-edit-${d.id}'),
-                                    tooltip: '编辑名称',
-                                    icon: Icon(
-                                      Icons.edit_outlined,
-                                      color: p.ink3,
-                                      size: 20,
-                                    ),
-                                    onPressed: () => _renameDoc(context, d),
-                                  ),
-                                  const Icon(Icons.chevron_right),
-                                ],
-                              ),
-                              onTap: () => openDoc(context, d),
-                            ),
-                          ),
-                      ],
+              floatingActionButton: search != null
+                  ? null
+                  : FloatingActionButton.extended(
+                      key: const ValueKey('btn-import-pdf'),
+                      backgroundColor: p.accent,
+                      foregroundColor: Colors.white,
+                      onPressed: () => _chooseImport(context),
+                      icon: const Icon(Icons.upload_file),
+                      label: const Text('导入 PDF'),
                     ),
+              body: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _docList(context, p)),
+                  if (search != null)
+                    SizedBox(
+                      width: 380,
+                      child: SearchPanel(
+                        key: ObjectKey(search),
+                        session: search!,
+                        onText: (h) => _openAt(
+                          SearchJump(
+                            query: search!.query,
+                            scope: SearchScope.set,
+                            docId: h.docId,
+                            page: h.page,
+                            start: h.start,
+                          ),
+                        ),
+                        onNote: (n) => _openAt(
+                          SearchJump(
+                            query: search!.query,
+                            scope: SearchScope.set,
+                            docId: n.docId,
+                            page: n.page,
+                            cardId: n.card?.id,
+                            noteId: n.note?.id,
+                          ),
+                        ),
+                        onClose: _toggleSearch,
+                      ),
+                    ),
+                ],
+              ),
             ),
           );
         },
       ),
     );
+  }
+
+  Widget _docList(BuildContext context, MnotePalette p) {
+    return set.docs.isEmpty
+        ? Center(
+            child: Text(
+              '点右下角「导入 PDF」添加文档',
+              style: TextStyle(fontSize: 15, color: p.ink3),
+            ),
+          )
+        : ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              Text(
+                '${set.docs.length} 份文档，脑图「${set.name}」共 ${set.mapCards.length} 张卡片',
+                style: TextStyle(fontSize: 14, color: p.ink3),
+              ),
+              const SizedBox(height: 12),
+              for (final d in set.docs)
+                Card(
+                  color: p.paper,
+                  elevation: 0,
+                  child: ListTile(
+                    key: ValueKey('doc-${d.id}'),
+                    leading: Icon(
+                      Icons.picture_as_pdf_outlined,
+                      color: p.accent,
+                    ),
+                    title: Text(
+                      d.title,
+                      style: serifStyle(
+                        p.ink,
+                        size: 16,
+                        weight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${d.pageCount == 0 ? '' : '${d.pageCount} 页，'}已读 ${(d.progress * 100).round()}%，'
+                      '${set.cards.where((c) => c.docId == d.id && !c.highlightOnly).length} 张卡片'
+                      '${d.sourceUrl == null ? '' : '\n来自 ${_shortSource(d.sourceUrl!)}'}',
+                      key: ValueKey('doc-subtitle-${d.id}'),
+                      style: TextStyle(color: p.ink3),
+                    ),
+                    isThreeLine: d.sourceUrl != null,
+                    // Long-press to rename (e.g. a title taken from a link).
+                    onLongPress: () => _docMenu(context, d),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if ((search?.hasQuery ?? false) &&
+                            search!.resultFor(d.id) != null)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Text(
+                              search!.resultFor(d.id)!.label,
+                              key: ValueKey('doc-hits-${d.id}'),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: search!.countFor(d.id) == 0
+                                    ? p.ink3
+                                    : p.accent,
+                              ),
+                            ),
+                          ),
+                        IconButton(
+                          key: ValueKey('doc-edit-${d.id}'),
+                          tooltip: '编辑名称',
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            color: p.ink3,
+                            size: 20,
+                          ),
+                          onPressed: () => _renameDoc(context, d),
+                        ),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                    onTap: () => openDoc(context, d),
+                  ),
+                ),
+            ],
+          );
   }
 
   Future<void> openDoc(BuildContext context, StudyDoc d) =>

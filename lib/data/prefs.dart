@@ -111,6 +111,20 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Whether the floating clock is shown (hidden: reading time still counts).
+  final mnoteClockVisible = PlainStow(
+    'mnoteClockVisible',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// mNote search: most recent queries first.
+  final mnoteRecentSearches = PlainStow(
+    'mnoteRecentSearches',
+    <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+
   final mnoteProxyMode = PlainStow(
     'mnoteProxyMode',
     0,

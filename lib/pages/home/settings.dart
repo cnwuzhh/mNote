@@ -338,6 +338,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   pref: stows.hyperlegibleFont,
                 ),
 
+                const SettingsSubtitle(subtitle: '阅读'),
+                SettingsSwitch(
+                  key: const ValueKey('setting-clock-visible'),
+                  title: '阅读时钟',
+                  subtitle: '在阅读页显示浮动的电子表时钟。隐藏后照常记录阅读时间，统计可从阅读页顶栏打开',
+                  iconBuilder: (b) =>
+                      b ? Icons.schedule : Icons.timer_off_outlined,
+                  pref: stows.mnoteClockVisible,
+                ),
+
                 const SettingsSubtitle(subtitle: '网络'),
                 const NetworkProxySettings(),
 

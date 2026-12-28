@@ -105,6 +105,11 @@
 | TC-DOC-02 | 文档名称：arXiv 自动取标题、铅笔改名 | P1 |  | cases/TC-20-studyset-reader-excerpt.md | 文档名称 |
 | TC-STAT-01 | 浮动阅读时钟：显示、暂停、拖动、样式 | P0 | ✓ | cases/TC-70-reading.md | 阅读统计 |
 | TC-STAT-02 | 阅读统计：文档与学习集 | P1 |  | cases/TC-70-reading.md | 阅读统计 |
+| TC-STAT-03 | 隐藏 / 显示阅读时钟 | P1 |  | cases/TC-70-reading.md | 阅读统计 |
+| TC-SEARCH-01 | 本文搜索（侧栏） | P0 | ✓ | cases/TC-70-reading.md | 搜索 |
+| TC-SEARCH-02 | 本学习集搜索与跳转返回 | P0 |  | cases/TC-70-reading.md | 搜索 |
+| TC-SEARCH-03 | 学习集页搜索 | P1 |  | cases/TC-70-reading.md | 搜索 |
+| TC-SEARCH-04 | 最近搜索 | P1 |  | cases/TC-70-reading.md | 搜索 |
 
 TC-WIN-* 在 Windows 电脑上执行，安装包在 `/home/johnson/mnote-builds/windows/LATEST/`（不在平板编译目录里，见 cases/TC-80-windows.md）。TC-40 的用例需要先按其中的 TC-MAP-SETUP 准备 5 张卡片。TC-AI-* 需要先做 TC-70 里的 TC-AI-SETUP（导入私密 AI 配置，导入后立即删除平板上的副本）。
 
